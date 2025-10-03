@@ -1,0 +1,15 @@
+stages:
+  - build
+
+build:
+  stage: build
+  image: harbor.deployai.eu/cvm-public/ci-tools
+  script:
+    - docker build -t ${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest .
+    - docker login -u ${HARBOR_RW_USER} -p ${HARBOR_RW_PASSWORD} ${HARBOR_HOST}
+    - docker push ${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest
+  only:
+    - main
+  tags:
+    - shared
+
