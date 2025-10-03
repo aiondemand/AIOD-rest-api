@@ -16,8 +16,8 @@ build:
   tags:
     - shared
 
-deploy:
-  stage: deploy
+deploy-dev:
+  stage: deploy-dev
   image: harbor.deployai.eu/cvm-public/ci-tools
   needs: ["build"]
   variables:
