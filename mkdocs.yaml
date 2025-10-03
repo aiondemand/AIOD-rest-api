@@ -1,0 +1,86 @@
+site_name: AI-on-Demand REST API
+site_url: https://api.aiod.eu/docs
+repo_url: https://github.com/aiondemand/AIOD-rest-api
+edit_uri: edit/develop/docs/
+theme:
+  name: material
+  logo: media/secondary-neg-white-25p.webp
+  features:
+    - content.code.copy
+    - navigation.footer
+    - content.action.view
+    - content.action.edit
+    - content.footer.last-updated
+  icon:
+    edit: material/pencil
+    view: material/eye
+  font:
+    text: 'Montserrat'
+  palette:
+    # Palette toggle for light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+
+    # Palette toggle for dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+extra_css:
+  - stylesheets/extra.css
+
+
+nav:
+  - Home: README.md
+  - Using the API:
+      - using/index.md
+      - 'Uploading Metadata': using/upload.md
+      - 'Migration v1 to v2': using/migration-v1-v2.md
+  - Hosting the API:
+      - hosting/index.md
+      - 'Authentication': hosting/authentication.md
+      - 'Connectors': hosting/connectors.md
+      - 'Synchronization': hosting/synchronization.md
+      - 'Monitoring': hosting/metrics.md
+      - 'Proxies': hosting/proxy.md
+  - 'Developer Resources':
+      - developer/index.md
+      - 'Authentication': developer/authentication.md
+      - 'User Model': developer/users.md
+      - 'Metadata Schema':
+          - developer/schema/index.md
+          - 'Versioning': developer/schema/versioning.md
+          - 'Attributes': developer/schema/attributes.md
+          - 'Relationships': developer/schema/relationships.md
+          - 'Objects': developer/schema/objects.md
+          - 'Schema Migration': developer/schema/migration.md
+          - 'Taxonomies': developer/schema/taxonomies.md
+      - 'Elastic Search': developer/elastic_search.md
+      - 'Scripts': developer/scripts.md
+      - 'Release Workflow': developer/releases.md
+      - 'Troubleshooting': developer/troubleshooting.md
+  - 'Contributing': contributing.md
+
+markdown_extensions:
+  - pymdownx.snippets:
+      check_paths: true
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+plugins:
+  - section-index
+  - search
+  - git-revision-date-localized:
+      type: datetime
+      fallback_to_build_date: true
+      locale: en
+      timezone: UTC
+      enable_creation_date: false

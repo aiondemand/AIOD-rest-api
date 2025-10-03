@@ -1,0 +1,44 @@
+{
+    "@context": {
+        "@vocab": "http://schema.org/"
+    },
+    "@type": "Dataset",
+    "name": "The name",
+    "description": "A description.",
+    "identifier": "data_identifier",
+    "alternateName": [
+        "alias1",
+        "alias2"
+    ],
+    "citation": "A Cited Resource by person name",
+    "creator": {
+        "@type": "Organization",
+        "name": "person name"
+    },
+    "dateModified": "2023-08-22T01:02:03",
+    "datePublished": "2023-08-22T04:05:06",
+    "isAccessibleForFree": true,
+    "keywords": [
+        "keyword1",
+        "keyword2"
+    ],
+    "sameAs": "https://www.example.com/resource",
+    "version": "1.a",
+    "url": "https://aiod.eu/api/datasets/data_identifier",
+    "distribution": {
+        "@type": "DataDownload",
+        "name": "resource.pdf",
+        "contentUrl": "https://www.example.com/resource.pdf",
+        "contentSize": "42",
+        "encodingFormat": "application/pdf"
+    },
+    "funder": {
+        "@type": "Organization",
+        "name": "Firstname Surname"
+    },
+    "issn": "20493630",
+    "license": "a license",
+    "measurementTechnique": "mass spectrometry",
+    "size": "unit=Rows value=1",
+    "temporalCoverage": "2011/2012"
+}

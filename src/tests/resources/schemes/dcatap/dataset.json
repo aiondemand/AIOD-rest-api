@@ -1,0 +1,73 @@
+{
+    "@context": {
+        "dcat": "http://www.w3.org/ns/dcat",
+        "dct": "http://purl.org/dc/terms/",
+        "vcard": "https://www.w3.org/2006/vcard/ns#"
+    },
+    "@graph": [
+        {
+            "@id": "data_",
+            "@type": "dcat:Dataset",
+            "dct:description": "A description.",
+            "dct:title": "The name",
+            "dcat:contactPoint": [
+                {
+                    "@id": "individual_person_name"
+                }
+            ],
+            "dcat:distribution": [
+                {
+                    "@id": "https://www.example.com/resource.pdf"
+                }
+            ],
+            "dcat:keyword": [
+                "keyword1",
+                "keyword2"
+            ],
+            "dct:publisher": null,
+            "dcat:creator": [
+                {
+                    "@id": "individual_person_name"
+                }
+            ],
+            "foaf:page": [],
+            "dcat:landingPage": [
+                "https://www.example.com/resource"
+            ],
+            "dct:issued": {
+                "@type": "xsd:dateTime",
+                "@value": "2023-08-22T04:05:06"
+            },
+            "dct:modified": {
+                "@type": "xsd:dateTime",
+                "@value": "2023-08-22T01:02:03"
+            },
+            "owl:versionInfo": "1.a"
+        },
+        {
+            "@id": "individual_person_name",
+            "@type": "vcard:Individual",
+            "vcard:fn": "person name"
+        },
+        {
+            "@id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "@type": "spdx:Checksum",
+            "algorithm": "sha256",
+            "checksumValue": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+            "@id": "https://www.example.com/resource.pdf",
+            "@type": "dcat:Distribution",
+            "dcat:accessURL": "https://www.example.com/resource.pdf",
+            "dcat:byteSize": null,
+            "spdx:checksum": {
+                "@id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "dct:description": "A downloadable instance of this resource",
+            "dcat:downloadURL": "https://www.example.com/resource.pdf",
+            "dct:format": "application/pdf",
+            "dct:license": "a license",
+            "dct:title": "resource.pdf"
+        }
+    ]
+}

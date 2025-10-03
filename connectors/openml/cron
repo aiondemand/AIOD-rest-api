@@ -1,0 +1,2 @@
+25 * * * * bash /opt/connectors/script/datasets.sh >> /opt/connectors/data/openml/dataset/cron.log 2>&1
+25 * * * * bash /opt/connectors/script/mlmodels.sh >> /opt/connectors/data/openml/mlmodel/cron.log 2>&1
