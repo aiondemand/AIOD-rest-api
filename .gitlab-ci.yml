@@ -16,14 +16,14 @@ build:
   tags:
     - shared
 
-deploy-dev:
-  stage: deploy-dev
+deploy:
+  stage: deploy
   image: harbor.deployai.eu/cvm-public/ci-tools
   needs: ["build"]
   variables:
     RELEASE_NAME: "aiod-rest-api"
     CHART_DIR: "helm-charts"
-    HELM_NAMESPACE: "ncsr"
+    HELM_NAMESPACE: "${KUBE_NAMESPACE:-default}"
     PERSISTENCE_SIZE: "10Gi"
     IMAGE: "${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest"
   script:
