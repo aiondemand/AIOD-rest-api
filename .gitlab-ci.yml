@@ -1,15 +1,46 @@
 stages:
   - build
+  - deploy-dev
 
 build:
   stage: build
   image: harbor.deployai.eu/cvm-public/ci-tools
+  variables:
+    IMAGE: "${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest"
   script:
-    - docker build -t ${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest .
-    - docker login -u ${HARBOR_RW_USER} -p ${HARBOR_RW_PASSWORD} ${HARBOR_HOST}
-    - docker push ${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest
+    - docker build -t "${IMAGE}" .
+    - docker login -u "${HARBOR_RW_USER}" -p "${HARBOR_RW_PASSWORD}" "${HARBOR_HOST}"
+    - docker push "${IMAGE}"
   only:
     - main
   tags:
     - shared
 
+deploy:
+  stage: deploy
+  image: harbor.deployai.eu/cvm-public/ci-tools
+  needs: ["build"]
+  variables:
+    RELEASE_NAME: "aiod"
+    CHART_DIR: "charts/aiod-simple"
+    HELM_NAMESPACE: "ncsr"
+    PERSISTENCE_SIZE: "10Gi"
+    IMAGE: "${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest"
+  script:
+    - mkdir -p ~/.kube
+    - echo "${KUBECONFIG}" > ~/.kube/config
+
+    - sed -i "s|image: aiod_metadata_catalogue:latest|image: ${IMAGE}|g" "${CHART_DIR}/templates/deployment-api.yaml"
+
+    - helm upgrade --install "${RELEASE_NAME}" "${CHART_DIR}" \
+        --namespace "${HELM_NAMESPACE}" --create-namespace \
+        --set persistence.size="${PERSISTENCE_SIZE}" \
+        --set secrets.keycloakClientSecret="${KEYCLOAK_CLIENT_SECRET}" \
+        --set secrets.esPassword="${ES_PASSWORD}" \
+        --set secrets.mysqlRootPassword="${MYSQL_ROOT_PASSWORD}" \
+        --set-file files.configOverrideToml=src/config.override.toml \
+        --set-file files.versionsToml=src/versions.toml
+  only:
+    - main
+  tags:
+    - shared
