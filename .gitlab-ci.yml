@@ -21,8 +21,8 @@ deploy-dev:
   image: harbor.deployai.eu/cvm-public/ci-tools
   needs: ["build"]
   variables:
-    RELEASE_NAME: "aiod"
-    CHART_DIR: "charts/aiod-simple"
+    RELEASE_NAME: "aiod-rest-api"
+    CHART_DIR: "helm-charts"
     HELM_NAMESPACE: "ncsr"
     PERSISTENCE_SIZE: "10Gi"
     IMAGE: "${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest"
