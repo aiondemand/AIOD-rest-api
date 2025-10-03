@@ -30,8 +30,6 @@ deploy:
     - mkdir -p ~/.kube
     - echo "${KUBECONFIG}" > ~/.kube/config
 
-    - sed -i "s|image: aiod_metadata_catalogue:latest|image: ${IMAGE}|g" "${CHART_DIR}/templates/deployment-api.yaml"
-
     - helm upgrade --install "${RELEASE_NAME}" "${CHART_DIR}" \
         --namespace "${HELM_NAMESPACE}" --create-namespace \
         --set persistence.size="${PERSISTENCE_SIZE}" \
