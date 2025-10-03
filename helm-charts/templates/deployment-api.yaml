@@ -18,7 +18,7 @@ spec:
           command: ["sh","-c","until nc -z sqlserver 3306; do echo waiting for mysql...; sleep 2; done"]
       containers:
         - name: aiod-rest-api
-          image: aiod_metadata_catalogue:latest #change
+          image:  harbor.deployai.eu/ncsr/aiod-rest-api:latest
           command: ["python","main.py"]
           ports:
             - containerPort: 8000
