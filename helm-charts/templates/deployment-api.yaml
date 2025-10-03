@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: apiserver
+  name: aiod-rest-api
 spec:
   replicas: 1
   selector:
@@ -18,7 +18,7 @@ spec:
           command: ["sh","-c","until nc -z sqlserver 3306; do echo waiting for mysql...; sleep 2; done"]
       containers:
         - name: apiserver
-          image: aiod_metadata_catalogue:latest
+          image: aiod_metadata_catalogue:latest #change
           command: ["python","main.py"]
           ports:
             - containerPort: 8000

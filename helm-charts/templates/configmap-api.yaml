@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: aiod-simple-api-config
+  name: aiod-rest-api-config
 data:
   {{- if .Values.files.configOverrideToml }}
   config.override.toml: |-
