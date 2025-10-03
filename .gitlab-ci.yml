@@ -26,8 +26,11 @@ deploy-dev:
     HELM_NAMESPACE: "${KUBE_NAMESPACE:-default}"
     PERSISTENCE_SIZE: "10Gi"
     IMAGE: "${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest"
+  before_script:
+    - echo "$KUBECONFIG_B64" | base64 -d > kubeconfig.yaml
+    - chmod 600 kubeconfig.yaml
+    - export KUBECONFIG=$PWD/kubeconfig.yaml
   script: | 
-
     helm upgrade --create-namespace --install -n ncsr aiod-rest-api ./helm-charts \
     --set persistence.size="$PERSISTENCE_SIZE" \
     --set secrets.keycloakClientSecret="$KEYCLOAK_CLIENT_SECRET" \
