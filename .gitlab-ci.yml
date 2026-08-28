@@ -30,75 +30,34 @@ deploy-stage:
     name: stage
   variables:
     HELM_NAMESPACE: "ncsr"
-    PERSISTENCE_SIZE: "10Gi"
     PULL_SECRET: "harbor-pull"
-    # Release names are load-bearing: templates build resource names from
-    # .Release.Name, and other charts reference those names literally.
-    #   api  -> <release>-svc / -configmap, referenced by the api Deployment
-    #   es   -> <release>-logstash-setup / -logstash-shared, referenced by logstash
     RELEASE_API: "aiod-metadata-catalogue-api"
-    RELEASE_CONFIG: "aiod-metadata-catalogue-config"
-    RELEASE_DB: "aiod-metadata-catalogue-db"
-    RELEASE_ES: "elasticsearch"
-    RELEASE_KEYCLOAK: "keycloak"
-    RELEASE_LOGSTASH: "logstash"
   before_script:
     - |
       set -e
       test -n "$KUBECONFIG_STAGE" || { echo "KUBECONFIG_STAGE is not set"; exit 1; }
-      # File-type CI variable => $KUBECONFIG_STAGE is a path; Variable-type => base64 content
+      umask 077
       if [ -f "$KUBECONFIG_STAGE" ]; then
-        install -m 600 "$KUBECONFIG_STAGE" /tmp/kubeconfig.yaml
+        cp "$KUBECONFIG_STAGE" /tmp/kubeconfig.yaml
+      elif printf '%s' "$KUBECONFIG_STAGE" | grep -q 'apiVersion'; then
+        printf '%s' "$KUBECONFIG_STAGE" > /tmp/kubeconfig.yaml
       else
-        echo "$KUBECONFIG_STAGE" | base64 -d > /tmp/kubeconfig.yaml
-        chmod 600 /tmp/kubeconfig.yaml
+        printf '%s' "$KUBECONFIG_STAGE" | base64 -d > /tmp/kubeconfig.yaml
       fi
       export KUBECONFIG=/tmp/kubeconfig.yaml
-      kubectl -n "$HELM_NAMESPACE" version --request-timeout=15s >/dev/null
+
+      grep -q 'apiVersion' /tmp/kubeconfig.yaml || { echo "kubeconfig did not decode to YAML"; exit 1; }
+      if grep -q 'exec:' /tmp/kubeconfig.yaml; then
+        echo "kubeconfig uses an exec credential plugin, which cannot work in CI."
+        echo "Use a ServiceAccount token kubeconfig instead."; exit 1
+      fi
+      kubectl auth whoami 2>/dev/null || true
+      kubectl -n "$HELM_NAMESPACE" get serviceaccounts >/dev/null || {
+        echo "kubeconfig authenticated as an unprivileged/unauthenticated user"; exit 1; }
   script: |
     set -e
-    HELM="helm upgrade --install --create-namespace -n $HELM_NAMESPACE --wait --timeout 10m"
-
-    # Credentials for nodes to pull the API image from private Harbor.
-    kubectl create namespace "$HELM_NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
-    kubectl -n "$HELM_NAMESPACE" create secret docker-registry "$PULL_SECRET" \
-      --docker-server="$HARBOR_HOST" \
-      --docker-username="$HARBOR_RW_USER" \
-      --docker-password="$HARBOR_RW_PASSWORD" \
-      --dry-run=client -o yaml | kubectl apply -f -
-
-    # 1. Shared secrets — every other chart reads aiod-metadata-catalogue-secrets.
-    $HELM "$RELEASE_CONFIG" ./helm/charts/config \
-      --set secrets.keycloakClientSecret="$KEYCLOAK_CLIENT_SECRET" \
-      --set secrets.esUser="$ES_USER" \
-      --set secrets.esPassword="$ES_PASSWORD" \
-      --set secrets.mysqlRootPassword="$MYSQL_ROOT_PASSWORD" \
-      --set secrets.postgresqlRootPassword="$POSTGRESQL_ROOT_PASSWORD" \
-      --set secrets.keycloakAdminPassword="$KEYCLOAK_ADMIN_PASSWORD" \
-      --set secrets.reviewerRoleName="$REVIEWER_ROLE_NAME" \
-      --set secrets.adminRoleName="$ADMIN_ROLE_NAME"
-
-    # 2. Stateful backends.
-    $HELM "$RELEASE_DB" ./helm/charts/database \
-      --set persistence.size="$PERSISTENCE_SIZE"
-
-    $HELM "$RELEASE_KEYCLOAK" ./helm/charts/keycloak
-
-    # 3. Elasticsearch, including the setup Job that runs the API image.
-    $HELM "$RELEASE_ES" ./helm/charts/elasticsearch \
-      --set setupJob.image.repository="$IMAGE_REPO" \
-      --set setupJob.image.tag="$IMAGE_TAG" \
-      --set setupJob.image.pullSecret="$PULL_SECRET"
-
-    # 4. Logstash waits on <RELEASE_ES>-logstash-setup, so it goes after ES.
-    $HELM "$RELEASE_LOGSTASH" ./helm/charts/logstash \
-      --set image.repository="$LOGSTASH_IMAGE_REPO" \
-      --set image.tag="$LOGSTASH_IMAGE_TAG" \
-      --set image.pullSecret="$PULL_SECRET" \
-      --set elasticsearch.releaseName="$RELEASE_ES"
-
-    # 5. API last — it waits on MySQL and needs the secrets above.
-    $HELM "$RELEASE_API" ./helm/charts/api \
+    helm upgrade --install -n "$HELM_NAMESPACE" "$RELEASE_API" ./helm/charts/api \
+      --wait --timeout 10m \
       --set image.repository="$IMAGE_REPO" \
       --set image.tag="$IMAGE_TAG" \
       --set image.pullSecret="$PULL_SECRET" \
