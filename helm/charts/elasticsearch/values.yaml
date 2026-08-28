@@ -1,0 +1,56 @@
+image:
+  repository: docker.elastic.co/elasticsearch/elasticsearch
+  tag: "8.8.2"
+  pullPolicy: IfNotPresent
+
+elasticsearch:
+  user: "elastic"
+  javaOpts: "-Xms512m -Xmx512m"
+  discoveryType: "single-node"
+
+service:
+  type: ClusterIP
+  httpPort: 9200
+  transportPort: 9300
+
+resources:
+  limits:
+    cpu: 1000m
+    memory: 2Gi
+  requests:
+    cpu: 500m
+    memory: 1Gi
+
+healthcheck:
+  enabled: true
+  interval: 5
+  timeout: 30
+  retries: 30
+
+config:
+  elasticsearch.yml: |
+    cluster.name: "docker-cluster"
+    network.host: 0.0.0.0
+    xpack.license.self_generated.type: basic
+    xpack.security.enabled: false
+    xpack.monitoring.collection.enabled: true
+
+setupJob:
+  enabled: true
+  image:
+    repository: antganios/aiod-rest-api
+    tag: latest
+    pullPolicy: Always
+  
+  
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+sharedStorage:
+  size: 3Gi
+

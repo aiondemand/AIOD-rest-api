@@ -1,0 +1,73 @@
+replicaCount: 1
+
+image:
+  repository: quay.io/keycloak/keycloak
+  tag: "26.4.5"
+  pullPolicy: IfNotPresent
+
+# Full public URL including path — Keycloak 26 uses this to build token/account service URLs
+hostname: "https://auth.aiodp.eu/aiod-auth"
+httpRelativePath: "/aiod-auth"
+
+admin:
+  username: "admin"
+  password: "password"
+
+# Keycloak DB connection — points to the PostgreSQL StatefulSet below
+database:
+  vendor: postgres
+  host: "keycloak-db-postgresql"
+  port: 5432
+  name: "keycloak"
+  username: "keycloak"
+  # Password pulled from aiod-metadata-catalogue-secrets / POSTGRESQL_ROOT_PASSWORD
+
+service:
+  type: NodePort
+  nodePort: ""  # leave empty to let Kubernetes assign a random port (30000-32767)
+
+# PostgreSQL backend for user persistence
+postgresql:
+  image:
+    repository: postgres
+    tag: "15-alpine"
+    pullPolicy: IfNotPresent
+  database: keycloak
+  username: keycloak
+  persistence:
+    size: 10Gi
+    storageClass: ""
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+resources:
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+  requests:
+    cpu: 500m
+    memory: 512Mi
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "128k"
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  host: "auth.aiodp.eu"
+  path: "/aiod-auth"
+  tls:
+    - hosts:
+        - auth.aiodp.eu
+      secretName: keycloak-tls-secret
+
+# PVC for Keycloak's /opt/keycloak/data (cache, etc.)
+persistence:
+  storageClass: ""
+  size: 1Gi

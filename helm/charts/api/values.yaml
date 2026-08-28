@@ -1,0 +1,33 @@
+replicaCount: 1
+
+image:
+  repository: antganios/aiod-rest-api #change this into harbor thing
+  tag: latest
+  pullPolicy: Always
+
+service:
+  type: NodePort
+  port: 8000
+
+
+volumes:
+  versionsToml: ""
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+healthcheck:
+  path: /
+  port: 8000
+  initialDelaySeconds: 30
+  periodSeconds: 5
+  timeoutSeconds: 120
+  successThreshold: 1
+  failureThreshold: 24
+
+files:
+  configOverrideToml: "" 
+  versionsToml: ""
+  taxonomiesJson: ""

@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: aiod-metadata-catalogue-mysql-ss
+  labels:
+    app: aiod-metadata-catalogue-mysql
+    app.kubernetes.io/component: mysql
+spec:
+  serviceName: aiod-metadata-catalogue-mysql-svc
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aiod-metadata-catalogue-mysql
+      app.kubernetes.io/component: mysql
+  template:
+    metadata:
+      labels:
+        app: aiod-metadata-catalogue-mysql
+        app.kubernetes.io/component: mysql
+    spec:
+      containers:
+      - name: mysql
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        ports:
+        - name: mysql
+          containerPort: 3306
+          protocol: TCP
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: aiod-metadata-catalogue-secrets
+              key: MYSQL_ROOT_PASSWORD
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/mysql
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - mysqladmin ping -uroot -p$MYSQL_ROOT_PASSWORD -h localhost --protocol=tcp
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 30
+          failureThreshold: 6
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - mysqladmin ping -uroot -p$MYSQL_ROOT_PASSWORD -h localhost --protocol=tcp
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 30
+          failureThreshold: 6
+        resources:
+          {{- toYaml (.Values.mysql).resources | nindent 10 }}
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: {{ (.Values.persistence).size }}

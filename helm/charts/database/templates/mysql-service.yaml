@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: aiod-metadata-catalogue-mysql-svc
+  labels:
+    app: aiod-metadata-catalogue-mysql
+    app.kubernetes.io/component: mysql
+spec:
+  type: ClusterIP
+  ports:
+    - port: 3306
+      targetPort: mysql
+      protocol: TCP
+      name: mysql
+  selector:
+    app: aiod-metadata-catalogue-mysql
+    app.kubernetes.io/component: mysql

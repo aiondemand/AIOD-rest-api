@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-logstash
+  labels:
+    app.kubernetes.io/name: logstash
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.beatsPort }}
+      targetPort: beats
+      protocol: TCP
+      name: beats
+    - port: {{ .Values.service.tcpPort }}
+      targetPort: tcp
+      protocol: TCP
+      name: tcp
+    - port: {{ .Values.service.udpPort }}
+      targetPort: udp
+      protocol: UDP
+      name: udp
+    - port: {{ .Values.service.apiPort }}
+      targetPort: api
+      protocol: TCP
+      name: api
+  selector:
+    app.kubernetes.io/name: logstash
+    app.kubernetes.io/instance: {{ .Release.Name }}

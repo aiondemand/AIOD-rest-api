@@ -1,18 +1,18 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: aiod-rest-api-ingress
+  name: {{ .Release.Name }}-ingress
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: "50m"
 spec:
   rules:
-    - host: aiod-rest-api-ncsr.dev.deployai.eu
+    - host: api.aiodp.eu
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: aiod-rest-api-svc
+                name: aiod-metadata-catalogue-api-svc
                 port:
                   number: 8000

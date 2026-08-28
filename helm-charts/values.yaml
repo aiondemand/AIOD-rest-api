@@ -1,6 +1,0 @@
-persistence:
-  size: "10Gi"
-
-files:
-  configOverrideToml: ""   # populated via --set-file
-  versionsToml: ""         # populated via --set-file
