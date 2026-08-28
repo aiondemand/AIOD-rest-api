@@ -1,0 +1,123 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-deployment
+  labels:
+    app.kubernetes.io/name: logstash
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: logstash
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: logstash
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}-logstash
+      initContainers:
+      - name: wait-for-setup-job
+        image: bitnami/kubectl:latest
+        command:
+        - sh
+        - -c
+        - |
+          echo "Waiting for setup job to complete..."
+          kubectl wait --for=condition=complete --timeout=600s job/{{ .Values.elasticsearch.releaseName }}-logstash-setup 2>/dev/null || echo "Setup job not found or already completed"
+          echo "Proceeding with Logstash startup..."
+      - name: setup-config
+        image: busybox:latest
+        command:
+        - sh
+        - -c
+        - |
+          echo "Setting up configuration..."
+          # Copy pipelines.yml from configmap to writable location
+          cp /tmp/pipelines/pipelines.yml /usr/share/logstash/config/pipelines.yml
+          # Copy logstash.yml from PVC if it exists
+          if [ -f /logstash-pvc/config/config/logstash.yml ]; then
+            cp /logstash-pvc/config/config/logstash.yml /usr/share/logstash/config/logstash.yml
+            echo "Copied logstash.yml from PVC"
+          else
+            echo "Warning: logstash.yml not found in PVC"
+          fi
+          echo "Configuration setup complete"
+          ls -la /usr/share/logstash/config/
+        volumeMounts:
+        - name: logstash-pipelines
+          mountPath: /tmp/pipelines
+          readOnly: true
+        - name: logstash-shared
+          mountPath: /logstash-pvc
+          readOnly: true
+        - name: config-volume
+          mountPath: /usr/share/logstash/config
+      containers:
+      - name: logstash
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        env:
+        - name: LS_JAVA_OPTS
+          value: {{ .Values.javaOpts | quote }}
+        - name: ES_USER
+          value: {{ .Values.elasticsearch.user | quote }}
+        - name: ES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: aiod-metadata-catalogue-secrets
+              key: ES_PASSWORD
+        ports:
+        - name: beats
+          containerPort: 5044
+          protocol: TCP
+        - name: tcp
+          containerPort: 5000
+          protocol: TCP
+        - name: udp
+          containerPort: 5000
+          protocol: UDP
+        - name: api
+          containerPort: 9600
+          protocol: TCP
+        volumeMounts:
+        - name: config-volume
+          mountPath: /usr/share/logstash/config
+        - name: logstash-shared
+          mountPath: /usr/share/logstash/pipeline
+          subPath: config/pipeline
+          readOnly: true
+        - name: logstash-shared
+          mountPath: /usr/share/logstash/sql
+          subPath: config/sql
+          readOnly: true
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+        livenessProbe:
+          httpGet:
+            path: /
+            port: api
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /
+            port: api
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: config-volume
+        emptyDir: {}
+      - name: logstash-shared
+        persistentVolumeClaim:
+          claimName: {{ .Values.elasticsearch.releaseName }}-logstash-shared
+      - name: logstash-pipelines
+        configMap:
+          name: {{ .Release.Name }}-logstash-pipelines

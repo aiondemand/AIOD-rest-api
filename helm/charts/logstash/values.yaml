@@ -1,0 +1,35 @@
+image:
+  repository: antganios/aiod_logstash #also change this image into harbor 
+  tag: latest
+  pullPolicy: IfNotPresent
+
+javaOpts: "-Xms1g -Xmx1g"
+
+elasticsearch:
+  user: "elastic"
+  # Helm release name of helm/charts/elasticsearch in this namespace:
+  # PVC "<releaseName>-logstash-shared", setup Job "<releaseName>-logstash-setup"
+  releaseName: "elasticsearch"
+
+service:
+  type: ClusterIP
+  beatsPort: 5044
+  tcpPort: 5000
+  udpPort: 5000
+  apiPort: 9600
+
+resources:
+  limits:
+    cpu: 3000m
+    memory: 4Gi
+  requests:
+    cpu: 500m
+    memory: 2Gi
+
+
+pipelines: |
+  - pipeline.id: init-table-pipeline
+    path.config: "/usr/share/logstash/pipeline/init_table.conf"
+
+  - pipeline.id: sync-table-pipeline
+    path.config: "/usr/share/logstash/pipeline/sync_table.conf"

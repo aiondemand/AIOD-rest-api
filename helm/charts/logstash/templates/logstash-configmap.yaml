@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-logstash-pipelines
+data:
+  pipelines.yml: |
+{{ .Values.pipelines | indent 4 }}

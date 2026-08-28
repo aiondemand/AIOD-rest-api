@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-deployment
+  labels:
+    app: aiod-metadata-catalogue
+    app.kubernetes.io/component: api
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: aiod-metadata-catalogue
+  template:
+    metadata:
+      labels:
+        app: aiod-metadata-catalogue
+        app.kubernetes.io/component: api
+    spec:
+      initContainers:
+        - name: wait-for-mysql
+          image: busybox:1.36
+          command: ["sh","-c","until nc -z aiod-metadata-catalogue-mysql-svc 3306; do echo waiting for mysql...; sleep 2; done"]
+
+      containers:
+        - name: aiod-metadata-catalogue
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8000
+          env:
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: aiod-metadata-catalogue-secrets
+                  key: KEYCLOAK_CLIENT_SECRET
+            - name: REVIEWER_ROLE_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: aiod-metadata-catalogue-secrets
+                  key: REVIEWER_ROLE_NAME
+            - name: ADMIN_ROLE_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: aiod-metadata-catalogue-secrets
+                  key: ADMIN_ROLE_NAME
+            - name: ES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: aiod-metadata-catalogue-secrets
+                  key: ES_USER
+            - name: ES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aiod-metadata-catalogue-secrets
+                  key: ES_PASSWORD
+            - name: HOSTNAME
+              value: "https://auth.aiodp.eu/"
+            - name: AIOD_KEYCLOAK_PORT
+              value: "8081"
+            - name: REDIRECT_URIS
+              value: "https://auth.aiodp.eu/docs/oauth2-redirect"
+            - name: POST_LOGOUT_REDIRECT_URIS
+              value: "https://auth.aiodp.eu/aiod-auth/realms/aiod/protocol/openid-connect/logout"
+
+          volumeMounts:
+            - name: aiod-metadata-catalogue-api-configmap
+              mountPath: /app/config.override.toml
+              subPath: config.override.toml
+              readOnly: true
+            - name: aiod-metadata-catalogue-api-configmap
+              mountPath: /app/versions.toml
+              subPath: versions.toml
+              readOnly: true
+
+          command: ["python", "main.py"]
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.healthcheck.path }}
+              port: {{ .Values.healthcheck.port }}
+            initialDelaySeconds: {{ .Values.healthcheck.initialDelaySeconds }}
+            periodSeconds: {{ .Values.healthcheck.periodSeconds }}
+            timeoutSeconds: {{ .Values.healthcheck.timeoutSeconds }}
+            successThreshold: {{ .Values.healthcheck.successThreshold }}
+            failureThreshold: {{ .Values.healthcheck.failureThreshold }}
+      volumes:
+        - name: aiod-metadata-catalogue-api-configmap
+          configMap:
+            name: aiod-metadata-catalogue-api-configmap

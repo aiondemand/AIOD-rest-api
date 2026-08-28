@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels:
+    app: keycloak
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      initContainers:
+        - name: wait-for-postgres
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z {{ .Values.database.host }} {{ .Values.database.port }}; do
+                echo "waiting for postgres at {{ .Values.database.host }}:{{ .Values.database.port }}..."
+                sleep 3
+              done
+
+      containers:
+        - name: keycloak
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - "--verbose"
+            - "start"
+            - "--http-port=8080"
+            - "--http-enabled=true"
+            - "--hostname-strict=false"
+            - "--proxy-headers=xforwarded"
+            - "--http-relative-path={{ .Values.httpRelativePath }}"
+            - "--import-realm"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: KC_HOSTNAME
+              value: {{ .Values.hostname | quote }}
+            - name: KC_HOSTNAME_ADMIN
+              value: {{ .Values.hostname | quote }}
+            - name: KC_HTTP_RELATIVE_PATH
+              value: {{ .Values.httpRelativePath | quote }}
+            - name: KC_PROXY_HEADERS
+              value: "xforwarded"
+            - name: KEYCLOAK_ADMIN
+              value: {{ .Values.admin.username | quote }}
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aiod-metadata-catalogue-secrets
+                  key: KEYCLOAK_ADMIN_PASSWORD
+            - name: KC_DB
+              value: {{ .Values.database.vendor | quote }}
+            - name: KC_DB_URL_HOST
+              value: {{ .Values.database.host | quote }}
+            - name: KC_DB_URL_PORT
+              value: {{ .Values.database.port | quote }}
+            - name: KC_DB_URL_DATABASE
+              value: {{ .Values.database.name | quote }}
+            - name: KC_DB_USERNAME
+              value: {{ .Values.database.username | quote }}
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aiod-metadata-catalogue-secrets
+                  key: POSTGRESQL_ROOT_PASSWORD
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_METRICS_ENABLED
+              value: "true"
+          volumeMounts:
+            # Theme JAR mounted directly into Keycloak providers directory
+            - name: theme
+              mountPath: "/opt/keycloak/providers/aiodp-theme.jar"
+              subPath: "aiodp-theme.jar"
+              readOnly: true
+            # Realm JSON for --import-realm on first boot
+            - name: realm-import
+              mountPath: "/opt/keycloak/data/import"
+              readOnly: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+
+      volumes:
+        - name: theme
+          secret:
+            secretName: theme-secret
+        - name: realm-import
+          configMap:
+            name: keycloak-realm-configmap

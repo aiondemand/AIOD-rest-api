@@ -1,0 +1,21 @@
+apiVersion: v2
+name: aiod-metadata-catalogue-db
+description: A Helm chart for AIOD Metadata Catalogue ElasticSearch Stack
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+
+dependencies: []
+
+keywords:
+  - aiod
+  - metadata
+  - catalogue
+  - ai
+
+maintainers:
+  - name: Your Team
+    email: team@example.com
+
+  # Default values for aiod-metadata-catalogue
+replicaCount: 1
