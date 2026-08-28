@@ -30,6 +30,7 @@ from database.model.educational_resource.educational_resource import (
     EducationalCompetency,
 )
 from database.model.agent.location import Country
+from database.model.ai_resource.resource import AIParadigm
 
 
 def parse_args():
@@ -66,6 +67,7 @@ type_by_name: dict[str, type] = {
     "Educational Competency": EducationalCompetency,
     "Organisation Activity Type": OrganisationActivityType,
     "Country": Country,
+    "AI Paradigm": AIParadigm,
 }
 
 
@@ -114,9 +116,11 @@ def synchronize(
     logging.info(f"Updating {taxonomy_type.__tablename__!r}")
     # We first invalidate everything, so only what is still in the file will remain 'official'
     db_definitions = {
-        term.name.casefold(): term for term in session.scalars(select(taxonomy_type)).all()
+        term.name.casefold(): term
+        for term in session.scalars(select(taxonomy_type)).all()
+        if term.name  # Due to migrations there may be one term which is null, but this is never in the json  # noqa: E501
     }
-    added_terms = dict()
+    added_terms = {}
     for term_object in db_definitions.values():
         term_object.official = False
 

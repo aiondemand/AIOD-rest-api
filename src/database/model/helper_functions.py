@@ -1,12 +1,16 @@
+from functools import cache
+from http import HTTPStatus
 from typing import Type, TYPE_CHECKING
 
+from fastapi import HTTPException
 from pydantic import create_model
-from sqlalchemy import Column, Integer, ForeignKey, String
+from sqlalchemy import Column, Integer, ForeignKey
 from sqlmodel import SQLModel, Field
 
-from database.model.field_length import IDENTIFIER_LENGTH
+from database.identifiers import IDENTIFIER_TYPE
 
 if TYPE_CHECKING:
+    from database.model.concept.concept import AIoDConcept
     from database.model.relationships import _ResourceRelationship
 
 
@@ -24,17 +28,17 @@ def many_to_many_link_factory(
     """
     prefix = "" if table_prefix is None else f"{table_prefix}_"
     name = f"{prefix}{table_from}_{table_to}_link"
-    str_type = String(IDENTIFIER_LENGTH)
+    str_type = IDENTIFIER_TYPE
     int_type = Integer
     LinkTable = create_model(
         name,
         __base__=(SQLModel,),
-        __cls_kwargs__=dict(table=True),
+        __cls_kwargs__={"table": True},
         from_identifier=(
             from_identifier_type,
             Field(
                 sa_column=Column(
-                    str_type if from_identifier_type == str else int_type,
+                    str_type if from_identifier_type == str else int_type,  # noqa: E721
                     ForeignKey(
                         f"{table_from}.{table_from_identifier}",
                         ondelete="CASCADE",
@@ -48,12 +52,13 @@ def many_to_many_link_factory(
             to_identifier_type,
             Field(
                 sa_column=Column(
-                    str_type if to_identifier_type == str else int_type,
+                    str_type if to_identifier_type == str else int_type,  # noqa: E721
                     ForeignKey(
                         f"{table_to}.{table_to_identifier}",
                         onupdate="CASCADE",
                     ),
                     primary_key=True,
+                    index=True,
                 )
             ),
         ),
@@ -84,3 +89,27 @@ def non_abstract_subclasses(cls):
             yield grand_child
         if not has_grandchild:
             yield child
+
+
+@cache
+def get_asset_type_by_abbreviation() -> dict[str, type["AIoDConcept"]]:
+    from database.model.concept.concept import AIoDConcept
+
+    return {
+        cls.__abbreviation__: cls
+        for cls in non_abstract_subclasses(AIoDConcept)
+        if hasattr(cls, "__abbreviation__")
+    }
+
+
+def get_asset_by_identifier(identifier, session):
+    asset_type_map = get_asset_type_by_abbreviation()
+    prefix = identifier.split("_")[0]
+    model_class = asset_type_map.get(prefix)
+    if not model_class:
+        raise HTTPException(
+            status_code=HTTPStatus.NOT_FOUND,
+            detail=f"Unknown asset type with identifier '{identifier}'",
+        )
+    resource = session.get(model_class, identifier)
+    return model_class, resource

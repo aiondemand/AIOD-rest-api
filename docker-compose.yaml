@@ -11,6 +11,7 @@ services:
     environment:
       - KEYCLOAK_CLIENT_SECRET=$KEYCLOAK_CLIENT_SECRET
       - REVIEWER_ROLE_NAME=$REVIEWER_ROLE_NAME
+      - ADMIN_ROLE_NAME=$ADMIN_ROLE_NAME
       - ES_USER=$ES_USER
       - ES_PASSWORD=$ES_PASSWORD
     ports:
@@ -37,6 +38,7 @@ services:
     volumes:
       - ${DATA_PATH}/connectors:/opt/connectors/data
       - ./src/config.override.toml:/app/config.override.toml:ro
+      - ./connectors:/opt/connectors/script:ro
     command: >
       /bin/bash -c "/opt/connectors/script/fill-examples.sh"
     depends_on:
@@ -200,6 +202,7 @@ services:
 
   es_logstash_setup:
     image: aiod_metadata_catalogue
+    user: "0:0"
     container_name:  es_logstash_setup
     environment:
       - MYSQL_ROOT_PASSWORD=$MYSQL_ROOT_PASSWORD

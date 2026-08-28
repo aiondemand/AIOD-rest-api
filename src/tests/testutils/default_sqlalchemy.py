@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import tempfile
 from typing import Iterator, Any
@@ -14,6 +15,7 @@ from starlette.testclient import TestClient
 from authentication import keycloak_openid
 from database.deletion.triggers import create_delete_triggers, \
     create_identifier_synchronization_triggers
+from database.model.ai_resource.resource import AIParadigm
 from database.model.concept.aiod_entry import EntryStatus, AIoDEntryORM
 from database.model.concept.concept import AIoDConcept
 from database.model.platform.platform import Platform
@@ -71,10 +73,10 @@ DEFAULT_ORGANISATION_TYPE = [
     Term("association", "for use in tests", children=[]),
 ]
 DEFAULT_EVENT_MODE = [
-    Term("offline", "for use in tests", children=[]),
+    Term("Physical", "for use in tests", children=[]),
 ]
 DEFAULT_EVENT_STATUS = [
-   Term("scheduled", "for use in tests", children=[]),
+   Term("Planned", "for use in tests", children=[]),
 ]
 DEFAULT_LANGUAGE = [
     Term("nld","for use in tests", children=[]),
@@ -95,14 +97,21 @@ DEFAULT_EDUCATIONAL_COMPETENCY = [
 DEFAULT_COUNTRY = [
     Term("Spain", "for use in tests", children=[])
 ]
+DEFAULT_AI_PARADIGMS = [
+    Term("Explainable AI", "for use in tests", children=[]),
+    Term("Collaborative AI", "for use in tests", children=[])
+]
 
 @pytest.fixture(scope="session")
 def engine() -> Iterator[Engine]:
     """
     Create a SqlAlchemy engine for tests, backed by a temporary sqlite file.
     """
-    temporary_file = tempfile.NamedTemporaryFile()
-    engine = create_engine(f"sqlite:///{temporary_file.name}?check_same_thread=False")
+    temporary_file = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
+    temp_path = temporary_file.name
+    temporary_file.close()
+
+    engine = create_engine(f"sqlite:///{temp_path}?check_same_thread=False")
     AIoDConcept.metadata.create_all(engine)
     with Session(engine) as session:
         for trigger in create_delete_triggers(AIoDConcept):
@@ -111,8 +120,11 @@ def engine() -> Iterator[Engine]:
             session.execute(trigger)
     EngineSingleton().patch(engine)
 
-    # Yielding is essential, the temporary file will be closed after the engine is used
     yield engine
+
+    engine.dispose()
+    if os.path.exists(temp_path):
+        os.unlink(temp_path)
 
 
 @pytest.fixture
@@ -155,6 +167,7 @@ def clear_db(request, engine: Engine):
             (EducationalLevel, DEFAULT_EDUCATIONAL_LEVEL),
             (EducationalCompetency, DEFAULT_EDUCATIONAL_COMPETENCY),
             (Country, DEFAULT_COUNTRY),
+            (AIParadigm, DEFAULT_AI_PARADIGMS),
         ]:
             for term in terms:
                 session.add(taxonomy(**term._asdict(), official=True))
@@ -168,7 +181,7 @@ def clear_db(request, engine: Engine):
             try:
                 connection.execute(table.delete())
             except Exception as e:
-                print(f"Error while clearing table {table.name}: {e}")
+                logging.exception(f"Error while clearing table {table.name}")
                 raise
         transaction.commit()
 

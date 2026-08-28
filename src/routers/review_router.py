@@ -1,6 +1,8 @@
 import enum
+from routers.resource_routers import versioned_routers
+
 from http import HTTPStatus
-from typing import Sequence, Literal, cast
+from typing import Sequence, Literal, cast, Any
 
 from fastapi import APIRouter, HTTPException, Depends
 from sqlmodel import select, Session
@@ -21,7 +23,9 @@ from database.review import (
 )
 from database.model.concept.aiod_entry import EntryStatus, AIoDEntryORM
 from database.model.concept.concept import AIoDConcept
-from routers.helper_functions import get_asset_type_by_abbreviation, get_router_by_type
+from routers.helper_functions import get_router_by_type
+from database.model.helper_functions import get_asset_type_by_abbreviation
+from dependencies.rate_limiter import check_submission_rate_limit
 from versioning import Version
 
 
@@ -34,12 +38,52 @@ def create(url_prefix: str, version: Version) -> APIRouter:
         description="Retract an asset under review, setting its status to 'draft'.",
     )(retract_submission)
 
-    router.get(
+    @router.get(
         "/submissions/{identifier}",
         tags=["Reviewing"],
         description="Retrieve a specific submission.",
         response_model=SubmissionView,
-    )(get_submission)
+    )
+    def get_submission(
+        identifier: int,
+        user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
+        session: Session = Depends(get_session),  # noqa: B008
+    ) -> Any:
+        submission = session.get(Submission, identifier)
+        if not submission:
+            raise HTTPException(
+                status_code=HTTPStatus.NOT_FOUND,
+                detail=f"No submission with identifier {identifier} found.",
+            )
+        if not user.is_reviewer and submission.requestee_identifier != user._subject_identifier:
+            raise HTTPException(
+                status_code=HTTPStatus.FORBIDDEN,
+                detail=f"You do not have permission to view submission "
+                f"with identifier {identifier}.",
+            )
+
+        # GET THE CONVERTERS FOR THIS VERSION
+        orm_to_read = {
+            r.resource_class.__tablename__: r.orm_to_read
+            for r in versioned_routers.get(version, [])
+        }
+
+        # APPLY CONVERTERS TO EACH ASSET
+        deserialized_assets = []
+        for asset in submission.assets:
+            converter = orm_to_read.get(asset.__tablename__)
+            if converter:
+                deserialized_assets.append(converter(asset))
+            else:
+                deserialized_assets.append(asset)
+
+        return SubmissionView(
+            identifier=submission.identifier,
+            request_date=submission.request_date,
+            comment=submission.comment,
+            reviews=submission.reviews,
+            assets=deserialized_assets,
+        )
 
     router.get(
         "/submissions",
@@ -56,9 +100,9 @@ def create(url_prefix: str, version: Version) -> APIRouter:
     )(_review_resource)
 
     router.post(
-        path=f"/submissions",
+        path="/submissions",
         tags=["Reviewing"],
-        description=f"Submit an asset for review.",
+        description="Submit an asset for review.",
     )(_submit_resource)
 
     return router
@@ -106,7 +150,8 @@ def _get_submissions_by_state(
 
 
 def list_submissions(
-    mode: ListMode = ListMode.NEWEST, user: KeycloakUser = Depends(get_user_or_raise)
+    mode: ListMode = ListMode.NEWEST,
+    user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
 ) -> Sequence[Submission]:
     # mypy does not do type narrowing properly: https://github.com/python/mypy/issues/12535
     user_filter = None if user.is_reviewer else user._subject_identifier
@@ -117,29 +162,13 @@ def list_submissions(
         return _get_submissions_by_state(which=mode, from_requestee=user_filter)  # type: ignore[arg-type]
     raise ValueError(f"`mode` should be one of {ListMode!r} but is {mode!r}.")
 
-
-def get_submission(
-    identifier: int,
-    user: KeycloakUser = Depends(get_user_or_raise),
-    session: Session = Depends(get_session),
-) -> Submission:
-    submission = session.get(Submission, identifier)
-    if not submission:
-        raise HTTPException(
-            status_code=HTTPStatus.NOT_FOUND,
-            detail=f"No submission with identifier {identifier} found.",
-        )
-    if not user.is_reviewer and submission.requestee_identifier != user._subject_identifier:
-        raise HTTPException(
-            status_code=HTTPStatus.FORBIDDEN,
-            detail=f"You do not have permission to view submission with identifier {identifier}.",
-        )
     return submission
 
 
 def _submit_resource(
     submission: SubmissionCreate,
     user: KeycloakUser = Depends(get_user_or_raise),
+    _rate_check: None = Depends(check_submission_rate_limit),
 ):
     id_to_type = {
         identifier: get_asset_type_by_abbreviation().get(identifier.split("_")[0])
@@ -189,10 +218,10 @@ def _submit_resource(
 
 def _review_resource(
     review: ReviewCreate,
-    user: KeycloakUser = Depends(get_user_or_raise),
-    session: Session = Depends(get_session),
+    user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
 ):
-    if not user.is_reviewer:
+    if not (user.is_reviewer or user.is_admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You must have reviewing privileges to use this endpoint.",
@@ -243,7 +272,7 @@ def _review_resource(
 
 def retract_submission(
     submission_identifier: str,
-    user: KeycloakUser = Depends(get_user_or_raise),
+    user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
 ):
     with DbSession() as session:
         submission = session.get(Submission, submission_identifier)
@@ -263,7 +292,7 @@ def retract_submission(
             user_can_administer(user, session.get(AIoDEntryORM, a.aiod_entry_identifier))
             for a in submission._assets
         ):
-            msg = f"You must be administrator of at least one asset in the review to retract the submission."
+            msg = "You must be administrator of at least one asset in the review to retract the submission."  # noqa: E501
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=msg)
 
         retraction = Review(

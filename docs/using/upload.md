@@ -55,6 +55,29 @@ Take a note of the identifier assigned to the asset, as you will need it to requ
 The asset is now in draft mode, which means that other users cannot see it but you can, and you may still edit it.
 To edit the asset, use the `PUT` endpoints for `/ASSET`.
 
+### Contact Metadata
+
+Contacts should be associated with assets using the generic
+contact mapping provided at the `AIResource` level.
+
+Earlier schema versions allowed defining a `contact_details`
+field on `Person` and `Organisation`. This field is now removed
+and should no longer be used when uploading metadata.
+
+Instead, contacts should be provided as a list of identifiers.
+
+Example:
+
+```json
+{
+  "name": "Example Dataset",
+  "contacts": [
+    "contact_identifier_1",
+    "contact_identifier_2"
+  ]
+}
+```
+
 ### Requesting a Review
 When you want to publish the asset, you can submit it for review. You
 can do this by making a `POST` request to the `/submissions` endpoint.
@@ -102,11 +125,15 @@ For example, if the submission identifier we received was '1', we can query
   "comment": "Clarification the reviewer should be aware of.",
   "identifier": 1,
   "request_date": "2025-03-20T09:09:54",
-  "aiod_entry_identifier": 212,
   "reviews": [],
-  "assets": [{
-    ...
-  }]
+  "assets": [
+    {
+      "name": "The name of this resource",
+      "aiod_entry": { "status": "published", ... },
+      "keyword": ["AI", "Research"],
+      ...
+    }
+  ]
 }
 ```
 No reviews have yet been performed on the submission, as indicated by the empty list
@@ -155,7 +182,6 @@ endpoint will provide you with the reviewer feedback, e.g.:
   "comment": "Clarification the reviewer should be aware of.",
   "identifier": 1,
   "request_date": "2025-03-20T09:09:54",
-  "aiod_entry_identifier": 212,
   "reviews": [
     {
       "comment": "Several critical fields have incomplete information. Please improve the description, and add a house number to the address.",
@@ -165,7 +191,14 @@ endpoint will provide you with the reviewer feedback, e.g.:
       "submission_identifier": 1
     }
   ],
-  "assets": [{ ... }]
+  "assets": [
+    {
+      "name": "The name of this resource",
+      "aiod_entry": { "status": "draft", ... },
+      "keyword": ["AI", "Research"],
+      ...
+    }
+  ]
 }
 ```
 You'll find reviewer comments under "reviews".
@@ -200,6 +233,16 @@ their submission. An example body of the `POST` request to `/reviews` could look
 }
 ```
 The comment may be up to 1800 characters long, so detailed feedback can be given.
+
+## Sharing Access
+By default, items are private when they are in draft or under submission.
+When items are published, they are publicly readable.
+However, you are the only person with the ability to edit or remove them.
+
+You can allow others to see assets which are still private, or give users administrator
+or write permissions for individual assets. For more information, see the `/assets/permissions`
+endpoints.
+
 
 ## Notes
 Assets registered by users will automatically be associated with the "AIoD" platform,

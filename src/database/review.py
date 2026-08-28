@@ -9,7 +9,8 @@ from sqlmodel import SQLModel, Field, Relationship, Session
 from database.model.field_length import NORMAL, LONG
 from database.model.concept.concept import AIoDConcept
 from database.model.helper_functions import non_abstract_subclasses
-from routers.helper_functions import get_all_asset_schemas, get_asset_type_by_abbreviation
+from routers.helper_functions import get_all_asset_schemas
+from database.model.helper_functions import get_asset_type_by_abbreviation
 
 REQUIRED_NUMBER_OF_REVIEWS = 1
 
@@ -57,7 +58,7 @@ class SubmissionCreateV2(SQLModel):
     """User provided information to submit a review request."""
 
     comment: str = Field(
-        description="Optional. Comment to the reviewer to motivate the submission or provide clarification.",
+        description="Optional. Comment to the reviewer to motivate the submission or provide clarification.",  # noqa: E501
         max_length=NORMAL,
         default="",
         schema_extra={"example": "'IA' is not a typo, it's for L'intelligence artificielle."},
@@ -73,7 +74,7 @@ class SubmissionCreate(SQLModel):
         schema_extra={"example": ["case_n8DhfFgMYv4beBnVurHa13ZS"]},
     )
     comment: str = Field(
-        description="Optional. Comment to the reviewer to motivate the submission or provide clarification.",
+        description="Optional. Comment to the reviewer to motivate the submission or provide clarification.",  # noqa: E501
         max_length=NORMAL,
         default="",
         schema_extra={"example": "'IA' is not a typo, it's for L'intelligence artificielle."},
@@ -86,7 +87,7 @@ class SubmissionBase(SQLModel):
     identifier: int = Field(primary_key=True, default=None)
     request_date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     comment: str = Field(
-        description="Optional. Comment to the reviewer to motivate the submission or provide clarification.",
+        description="Optional. Comment to the reviewer to motivate the submission or provide clarification.",  # noqa: E501
         max_length=NORMAL,
         default="",
         schema_extra={"example": "'IA' is not a typo, it's for L'intelligence artificielle."},

@@ -1,6 +1,6 @@
 import abc
 import datetime
-import traceback
+import logging
 from functools import partial
 from typing import Annotated, Any, Literal, Sequence, Type, TypeVar, Union, Callable, cast
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Path
@@ -28,13 +28,13 @@ from database.review import Submission, SubmissionCreateV2, AssetReview
 from database.session import DbSession
 from dependencies.filtering import ResourceFilters, ResourceFiltersParams
 from dependencies.pagination import Pagination, PaginationParams
+from dependencies.sorting import SortingParams, Sorting, SortDirection
 from error_handling import as_http_exception
 from database.model.ai_asset.distribution import Distribution
-from routers.helper_functions import get_asset_type_by_abbreviation
+from database.model.helper_functions import get_asset_type_by_abbreviation
 from versioning import Version, VersionedResource
 
 from http import HTTPStatus
-import base64
 
 RESOURCE = TypeVar("RESOURCE", bound=AIResource)
 RESOURCE_CREATE = TypeVar("RESOURCE_CREATE", bound=SQLModel)
@@ -210,6 +210,7 @@ class ResourceRouter(abc.ABC):
         self,
         schema: str,
         pagination: Pagination,
+        sorting: Sorting,
         resource_filters: ResourceFilters,
         user: KeycloakUser | None = None,
         platform: str | None = None,
@@ -227,20 +228,16 @@ class ResourceRouter(abc.ABC):
                     else cast(Callable, self.orm_to_read)
                 )
                 resources: Any = self._retrieve_resources_and_post_process(
-                    session, pagination, resource_filters, user, platform
+                    session, pagination, sorting, resource_filters, user, platform
                 )
                 for resource in resources:
-                    if not get_image and hasattr(resource, "media") and resource.media:
+                    if not get_image and hasattr(resource, "media"):
                         for media_obj in resource.media:
                             media_obj.binary_blob = None
 
-                    # Add image blobs if requested
-                    if get_image:
-                        self._add_binary_bytes_to_resource(session, resource)
-
                 return [convert_schema(resource) for resource in resources]
             except Exception as e:
-                raise as_http_exception(e)
+                raise as_http_exception(e)  # noqa: B904
 
     def get_resource(
         self,
@@ -266,14 +263,11 @@ class ResourceRouter(abc.ABC):
                     for media_obj in resource.media:
                         media_obj.binary_blob = None
 
-                if get_image:
-                    resource = self._add_binary_bytes_to_resource(session, resource)
-
                 if resource.aiod_entry.status != EntryStatus.PUBLISHED:
                     if user is None:
                         raise HTTPException(
                             status_code=HTTPStatus.UNAUTHORIZED,
-                            detail="This asset is not published. It requires authentication to access.",
+                            detail="This asset is not published. It requires authentication to access.",  # noqa: E501
                         )
                     if not user_can_read(user, resource.aiod_entry):
                         raise HTTPException(
@@ -285,7 +279,7 @@ class ResourceRouter(abc.ABC):
                     return self.schema_converters[schema].convert(session, resource)
                 return self.orm_to_read(resource)
         except Exception as e:
-            raise as_http_exception(e)
+            raise as_http_exception(e)  # noqa: B904
 
     def get_resources_func(self):
         """
@@ -296,13 +290,15 @@ class ResourceRouter(abc.ABC):
 
         def get_resources(
             pagination: PaginationParams,
+            sorting: SortingParams,
             resource_filters: ResourceFiltersParams,
             schema: self._possible_schemas_type = "aiod",  # type:ignore
-            user: KeycloakUser | None = Depends(get_user_or_none),
+            user: KeycloakUser | None = Depends(get_user_or_none),  # noqa: B008
         ):
             resources = self.get_resources(
                 schema=schema,
                 pagination=pagination,
+                sorting=sorting,
                 resource_filters=resource_filters,
                 user=user,
                 platform=None,
@@ -354,7 +350,7 @@ class ResourceRouter(abc.ABC):
                             for platform, count in count_list
                         }
             except Exception as e:
-                raise as_http_exception(e)
+                raise as_http_exception(e)  # noqa: B904
 
         return get_resource_count
 
@@ -374,13 +370,15 @@ class ResourceRouter(abc.ABC):
                 ),
             ],
             pagination: PaginationParams,
+            sorting: SortingParams,
             resource_filters: ResourceFiltersParams,
             schema: self._possible_schemas_type = "aiod",  # type:ignore
-            user: KeycloakUser | None = Depends(get_user_or_none),
+            user: KeycloakUser | None = Depends(get_user_or_none),  # noqa: B008
         ):
             resources = self.get_resources(
                 schema=schema,
                 pagination=pagination,
+                sorting=sorting,
                 resource_filters=resource_filters,
                 user=user,
                 platform=platform,
@@ -388,18 +386,6 @@ class ResourceRouter(abc.ABC):
             return resources
 
         return get_resources
-
-    def _add_binary_bytes_to_resource(self, session: Session, resource: AIoDConcept):
-        """
-        Attach binary_blob bytes as base64 encoded image from the resource's media.
-        """
-        if hasattr(resource, "media") and resource.media:
-            for media_obj in resource.media:
-                if media_obj.binary_blob:
-                    media_obj.binary_blob = base64.b64encode(media_obj.binary_blob).decode("utf-8")
-                else:
-                    media_obj.binary_blob = None
-        return resource
 
     def get_resource_func(self):
         """
@@ -411,7 +397,7 @@ class ResourceRouter(abc.ABC):
         def get_resource(
             identifier: str,
             schema: self._possible_schemas_type = "aiod",  # type: ignore
-            user: KeycloakUser | None = Depends(get_user_or_none),
+            user: KeycloakUser | None = Depends(get_user_or_none),  # noqa: B008
         ):
             self._raise_if_identifier_is_wrong_type(identifier)
             resource = self.get_resource(
@@ -458,7 +444,7 @@ class ResourceRouter(abc.ABC):
                 ),
             ],
             schema: self._possible_schemas_type = "aiod",  # type:ignore
-            user: KeycloakUser | None = Depends(get_user_or_none),
+            user: KeycloakUser | None = Depends(get_user_or_none),  # noqa: B008
         ):
             return self.get_resource(
                 identifier=identifier, schema=schema, user=user, platform=platform
@@ -476,14 +462,15 @@ class ResourceRouter(abc.ABC):
 
         def register_resource(
             resource_create: clz_create,  # type: ignore
-            user: KeycloakUser = Depends(get_user_or_raise),
+            user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
         ):
+            _raise_if_contact_person_and_organisation_are_both_filled(resource_create)
             platform = getattr(resource_create, "platform", None)
             platform_resource_identifier = getattr(
                 resource_create, "platform_resource_identifier", None
             )
             if user.is_connector:
-                # Check if connector belongs to the specific platform it is registering the resource for.
+                # Check if connector belongs to the specific platform it is registering the resource for.  # noqa: E501
                 if platform is None or not user.is_connector_for_platform(platform):
                     raise HTTPException(
                         status_code=HTTPStatus.FORBIDDEN,
@@ -492,7 +479,7 @@ class ResourceRouter(abc.ABC):
                 if platform_resource_identifier is None:
                     raise HTTPException(
                         status_code=HTTPStatus.FORBIDDEN,
-                        detail=f"Platform resource identifier may not be none.",
+                        detail="Platform resource identifier may not be none.",
                     )
 
             # Normal user: must NOT provide platform/platform_resource_identifier
@@ -520,7 +507,7 @@ class ResourceRouter(abc.ABC):
                     except Exception as e:
                         self._raise_clean_http_exception(e, session, resource_create)
             except Exception as e:
-                raise as_http_exception(e)
+                raise as_http_exception(e)  # noqa: B904
 
         return register_resource
 
@@ -546,7 +533,7 @@ class ResourceRouter(abc.ABC):
         session.commit()
         return resource
 
-    def put_resource_func(self):
+    def put_resource_func(self):  # noqa: C901
         """
         Return a function that can be used to update a resource.
         This function returns a function (instead of being that function directly) because the
@@ -554,23 +541,35 @@ class ResourceRouter(abc.ABC):
         """
         clz_create = self.resource_class_create
 
-        def put_resource(
+        def put_resource(  # noqa: C901
             identifier: str,
             resource_create_instance: clz_create,  # type: ignore
-            user: KeycloakUser = Depends(get_user_or_raise),
+            user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
         ):
+            _raise_if_contact_person_and_organisation_are_both_filled(resource_create_instance)
             self._raise_if_identifier_is_wrong_type(identifier)
             with DbSession() as session:
                 try:
                     resource: Any = self._retrieve_resource(session, identifier)
-                    _raise_if_contains_binary_blob(resource_create_instance)
+                    if not user.is_connector:
+                        if hasattr(resource_create_instance, "media"):
+                            if not resource_create_instance.media:  # type: ignore[attr-defined]
+                                # This does create the problem that a user cannot remove all media through this endpoint :/  # noqa: E501
+                                resource_create_instance.media = resource.media  # type: ignore[attr-defined]
+                            elif {m.binary_blob for m in resource_create_instance.media} != {  # type: ignore[attr-defined]
+                                m.binary_blob for m in resource.media
+                            }:
+                                _raise_if_contains_binary_blob(resource_create_instance)
+                        else:
+                            _raise_if_contains_binary_blob(resource_create_instance)
                     if not (
                         user_can_write(user, resource.aiod_entry)
                         or user.has_role(f"update_{self.resource_name_plural}")
+                        or user.is_connector_for_platform(resource.platform)
                     ):
                         raise HTTPException(
                             status_code=status.HTTP_403_FORBIDDEN,
-                            detail=f"You do not have permission to edit {self.resource_name_plural}.",
+                            detail=f"You do not have permission to edit {self.resource_name_plural}.",  # noqa: E501
                         )
 
                     if resource.aiod_entry.status == EntryStatus.SUBMITTED:
@@ -588,7 +587,9 @@ class ResourceRouter(abc.ABC):
                         session, self.resource_class, resource, resource_create_instance, user
                     )
                     if hasattr(resource, "aiod_entry"):
-                        resource.aiod_entry.date_modified = datetime.datetime.utcnow()
+                        resource.aiod_entry.date_modified = datetime.datetime.now(
+                            datetime.UTC
+                        )
                     try:
                         session.merge(resource)
                         session.commit()
@@ -596,7 +597,7 @@ class ResourceRouter(abc.ABC):
                         self._raise_clean_http_exception(e, session, resource_create_instance)
                     return None
                 except Exception as e:
-                    raise self._raise_clean_http_exception(e, session, resource_create_instance)
+                    raise self._raise_clean_http_exception(e, session, resource_create_instance)  # noqa: B904
 
         return put_resource
 
@@ -609,7 +610,7 @@ class ResourceRouter(abc.ABC):
 
         def delete_resource(
             identifier: str,
-            user: KeycloakUser = Depends(get_user_or_raise),
+            user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
         ):
             self._raise_if_identifier_is_wrong_type(identifier)
             with DbSession() as session:
@@ -619,23 +620,35 @@ class ResourceRouter(abc.ABC):
                     if not (
                         user_can_administer(user, resource.aiod_entry)
                         or user.has_role(f"delete_{self.resource_name_plural}")
+                        or user.is_connector_for_platform(resource.platform)
                     ):
                         raise HTTPException(
                             status_code=status.HTTP_403_FORBIDDEN,
-                            detail=f"You do not have permission to delete {self.resource_name_plural}.",
+                            detail=f"You do not have permission to delete {self.resource_name_plural}.",  # noqa: E501
                         )
+                    if resource.aiod_entry.status == EntryStatus.SUBMITTED:
+                        query = select(AssetReview.review_identifier).where(
+                            AssetReview.aiod_entry_identifier == resource.aiod_entry.identifier
+                        )
+                        submission_id = session.scalars(query).first()
+                        msg = "This asset is part of an active review submission"
+                        if submission_id:
+                            msg += f" (submission_id: {submission_id})"
+                        msg += ". Please retract the submission before deleting the asset."
+                        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=msg)
+
                     if (
                         hasattr(self.resource_class, "__deletion_config__")
                         and not self.resource_class.__deletion_config__["soft_delete"]
                     ):
                         session.delete(resource)
                     else:
-                        resource.date_deleted = datetime.datetime.utcnow()
+                        resource.date_deleted = datetime.datetime.now(datetime.UTC)
                         session.add(resource)
                     session.commit()
                     return None
                 except Exception as e:
-                    raise as_http_exception(e)
+                    raise as_http_exception(e)  # noqa: B904
 
         return delete_resource
 
@@ -645,7 +658,7 @@ class ResourceRouter(abc.ABC):
         def submit_resource(
             identifier: str,
             submission: SubmissionCreateV2 | None = None,
-            user: KeycloakUser = Depends(get_user_or_raise),
+            user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
         ):
             self._raise_if_identifier_is_wrong_type(identifier)
             with DbSession() as session:
@@ -732,6 +745,7 @@ class ResourceRouter(abc.ABC):
         self,
         session: Session,
         pagination: Pagination,
+        sorting: Sorting,
         resource_filters: ResourceFilters,
         platform: str | None = None,
     ) -> Sequence[type[RESOURCE_MODEL]]:
@@ -750,10 +764,17 @@ class ResourceRouter(abc.ABC):
             else True,
             AIoDEntryORM.status == EntryStatus.PUBLISHED,
         )
+        sort_attribute = getattr(AIoDEntryORM, sorting.sort.lower())
+        sort = (
+            sort_attribute.asc()
+            if sorting.direction == SortDirection.ASC
+            else sort_attribute.desc()
+        )
         query = (
             select(self.resource_class)
             .join(self.resource_class.aiod_entry, isouter=True)
             .where(where_clause)
+            .order_by(sort, AIoDEntryORM.identifier.asc())  # type: ignore[attr-defined]
             .offset(pagination.offset)
             .limit(pagination.limit)
         )
@@ -780,6 +801,7 @@ class ResourceRouter(abc.ABC):
         self,
         session: Session,
         pagination: Pagination,
+        sorting: Sorting,
         resource_filters: ResourceFilters,
         user: KeycloakUser | None = None,
         platform: str | None = None,
@@ -790,7 +812,7 @@ class ResourceRouter(abc.ABC):
         implement further verification on user access to the resource.
         """
         resources: Sequence[type[RESOURCE_MODEL]] = self._retrieve_resources(
-            session, pagination, resource_filters, platform
+            session, pagination, sorting, resource_filters, platform
         )
         return self._mask_or_filter(resources, session, user)
 
@@ -818,7 +840,7 @@ class ResourceRouter(abc.ABC):
             ),
         ]
 
-    def _raise_clean_http_exception(
+    def _raise_clean_http_exception(  # noqa: C901
         self, e: Exception, session: Session, resource_create: AIoDConcept
     ):
         """Raise an understandable exception based on this SQL IntegrityError."""
@@ -826,7 +848,7 @@ class ResourceRouter(abc.ABC):
         if isinstance(e, HTTPException):
             raise e
         if len(e.args) == 0:
-            traceback.print_exc()
+            logging.exception("Unexpected exception with no args during resource operation")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Unexpected exception while processing your request. Please "
@@ -844,10 +866,10 @@ class ResourceRouter(abc.ABC):
         if "_same_platform_and_platform_id" in error:
             query = select(self.resource_class).where(
                 and_(
-                    getattr(self.resource_class, "platform") == resource_create.platform,
-                    getattr(self.resource_class, "platform_resource_identifier")
+                    self.resource_class.platform == resource_create.platform,
+                    self.resource_class.platform_resource_identifier
                     == resource_create.platform_resource_identifier,
-                    is_(getattr(self.resource_class, "date_deleted"), None),
+                    is_(self.resource_class.date_deleted, None),
                 )
             )
             existing_resource = session.scalars(query).first()
@@ -900,11 +922,24 @@ def _raise_error_on_invalid_schema(possible_schemas, schema):
         )
 
 
+def _raise_if_contact_person_and_organisation_are_both_filled(resource):
+    if not (hasattr(resource, "person") and hasattr(resource, "organisation")):
+        return
+    if (
+        getattr(resource, "person", None) is not None
+        and getattr(resource, "organisation", None) is not None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Person and organisation cannot be both filled.",
+        )
+
+
 def _raise_if_contains_binary_blob(item):
     distributions = []
-    if hasattr(item, "distribution") and (distribution := getattr(item, "distribution")):
+    if hasattr(item, "distribution") and (distribution := item.distribution):
         distributions += distribution
-    if hasattr(item, "media") and (media := getattr(item, "media")):
+    if hasattr(item, "media") and (media := item.media):
         distributions += media
 
     if any((isinstance(item, Distribution) and item.binary_blob) for item in distributions):

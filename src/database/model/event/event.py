@@ -7,7 +7,8 @@ from database.model.agent.agent_table import AgentTable
 from database.model.agent.location import LocationORM, Location
 from database.model.ai_resource.resource import AIResourceBase, AIResource
 from database.model.ai_resource.text import TextORM, Text
-from database.model.field_length import NORMAL, LONG, IDENTIFIER_LENGTH
+from database.identifiers import IDENTIFIER_TYPE
+from database.model.field_length import LONG, IDENTIFIER_LENGTH
 from database.model.helper_functions import many_to_many_link_factory
 from database.model.relationships import ManyToMany, ManyToOne, OneToMany, OneToOne
 from database.model.serializers import (
@@ -55,7 +56,7 @@ class EventBase(AIResourceBase):
     )
     registration_link: str | None = Field(
         description="The url of the registration form.",
-        max_length=NORMAL,
+        max_length=LONG,
         default=None,
         schema_extra={"example": "https://example.com/registration-form"},
     )
@@ -74,7 +75,7 @@ class Event(EventBase, AIResource, table=True):  # type: ignore [call-arg]
         "textual content. ",
     )
     content: TextORM | None = Relationship(
-        sa_relationship_kwargs=dict(foreign_keys="[Event.content_identifier]")
+        sa_relationship_kwargs={"foreign_keys": "[Event.content_identifier]"}
     )
     location: list[LocationORM] = Relationship(sa_relationship_kwargs={"cascade": "all, delete"})
     performer: list["AgentTable"] = Relationship(
@@ -87,7 +88,9 @@ class Event(EventBase, AIResource, table=True):  # type: ignore [call-arg]
         ),
     )
     organiser_identifier: str | None = Field(
-        max_length=IDENTIFIER_LENGTH, foreign_key=AgentTable.__tablename__ + ".identifier"
+        max_length=IDENTIFIER_LENGTH,
+        sa_type=IDENTIFIER_TYPE,
+        foreign_key=AgentTable.__tablename__ + ".identifier",
     )
     organiser: Optional[AgentTable] = Relationship()
     status_identifier: int | None = Field(foreign_key=EventStatus.__tablename__ + ".identifier")
@@ -122,14 +125,14 @@ class Event(EventBase, AIResource, table=True):  # type: ignore [call-arg]
             identifier_name="status_identifier",
             _serializer=AttributeSerializer("name"),
             deserializer=FindByNameDeserializer(EventStatus),
-            example="scheduled",
+            example="Planned",
         )
         mode: Optional[str] = ManyToOne(
             description="The attendance mode of event.",
             identifier_name="mode_identifier",
             _serializer=AttributeSerializer("name"),
             deserializer=FindByNameDeserializer(EventMode),
-            example="offline",
+            example="Physical",
         )
 
 

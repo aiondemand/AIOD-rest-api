@@ -20,9 +20,9 @@ class User(SQLModel, table=True):  # type: ignore [call-arg]
 class PermissionType(enum.Enum):
     # Enum instead of StrEnum because we *never* want to do str-comparison.
     # Definition order is important: permissions defined later include earlier ones
-    READ: str = "read"
-    WRITE: str = "write"
-    ADMIN: str = "admin"
+    READ = "read"
+    WRITE = "write"
+    ADMIN = "admin"
 
     def __lt__(self, other: "PermissionType") -> bool:
         if not isinstance(other, PermissionType):
@@ -55,7 +55,7 @@ class Permission(SQLModel, table=True):  # type: ignore [call-arg]
 def _user_has_permission(
     user: KeycloakUser, aiod_entry: AIoDEntryORM, *, at_least: PermissionType
 ) -> bool:
-    return any(
+    return user.is_admin or any(
         permission.user_identifier == user._subject_identifier and permission.type_ >= at_least
         for permission in aiod_entry.permissions
     )

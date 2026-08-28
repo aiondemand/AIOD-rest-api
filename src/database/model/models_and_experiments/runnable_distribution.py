@@ -1,11 +1,12 @@
 from typing import Type
 
 from pydantic import create_model
-from sqlalchemy import Column, Integer, ForeignKey, String
+from sqlalchemy import Column, ForeignKey
 from sqlmodel import Field
 
 from database.model.ai_asset.distribution import DistributionBase
-from database.model.field_length import NORMAL, LONG, IDENTIFIER_LENGTH
+from database.identifiers import IDENTIFIER_TYPE
+from database.model.field_length import NORMAL, LONG
 
 
 class RunnableDistributionBase(DistributionBase):
@@ -79,13 +80,13 @@ def runnable_distribution_factory(table_from: str, distribution_name="distributi
     RunnableDistributionORM = create_model(
         f"{distribution_name}_{table_from}",
         __base__=(RunnableDistributionBase,),
-        __cls_kwargs__=dict(table=True),
+        __cls_kwargs__={"table": True},
         identifier=(int | None, Field(primary_key=True)),
         asset_identifier=(
             str | None,
             Field(
                 sa_column=Column(
-                    String(IDENTIFIER_LENGTH),
+                    IDENTIFIER_TYPE,
                     ForeignKey(table_from + ".identifier", ondelete="CASCADE"),
                 )
             ),

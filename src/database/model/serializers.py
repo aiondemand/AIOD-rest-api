@@ -1,15 +1,22 @@
 import abc
 import dataclasses
-from typing import Any, TypeVar, Generic, Dict, List, Type
+from typing import Any, TypeVar, Generic, Dict, List, Type, TYPE_CHECKING
 
 from fastapi import HTTPException
 from pydantic.utils import GetterDict
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, Session, select
 from starlette.status import HTTP_404_NOT_FOUND
 
 from authentication import KeycloakUser
-from database.model.helper_functions import get_relationships
+from database.model.helper_functions import get_relationships, get_asset_by_identifier
 from database.model.named_relation import NamedRelation, Taxonomy
+from database.model.ai_resource.resource_table import AIResourceORM
+from database.session import DbSession
+
+if TYPE_CHECKING:
+    from versioning import Version, VersionedResourceCollection
+
 
 MODEL = TypeVar("MODEL", bound=SQLModel)
 
@@ -18,7 +25,13 @@ class Serializer(abc.ABC, Generic[MODEL]):
     """Serialization from Pydantic class to ORM class"""
 
     @abc.abstractmethod
-    def serialize(self, model: MODEL) -> Any:
+    def serialize(self, model: MODEL, version: "Version | None" = None) -> Any:
+        """Serialize the model, optionally using version-specific transformation.
+        
+        Args:
+            model: The model to serialize
+            version: Optional API version for version-aware serialization
+        """
         pass
 
     def value(self, model: SQLModel, attribute_name):
@@ -45,7 +58,7 @@ class AttributeSerializer(Serializer):
     def __init__(self, attribute_name: str):
         self.attribute_name = attribute_name
 
-    def serialize(self, model: MODEL) -> Any:
+    def serialize(self, model: MODEL, version: "Version | None" = None) -> Any:
         return getattr(model, self.attribute_name)
 
 
@@ -60,13 +73,56 @@ class GetPathSerializer(Serializer):
         self.path = path
         self.other_serializer = inner_serializer
 
-    def serialize(self, model: MODEL) -> Any:
-        return self.other_serializer.serialize(model)
+    def serialize(self, model: MODEL, version: "Version | None" = None) -> Any:
+        return self.other_serializer.serialize(model, version=version)
 
     def value(self, model: SQLModel, attribute_name):
         """Return the value: model.[self.path].attribute_name"""
         inner_model = getattr(model, self.path)
         return getattr(inner_model, attribute_name)
+
+
+class VersionAwareAttributeSerializer(Serializer):
+    """Serialize using version-specific transformation for versioned resources.
+    
+    This serializer applies version-specific transformations to related resources,
+    ensuring that nested resources are serialized according to the requested API version.
+    
+    Example:
+        If a Project has a coordinator (Organisation), and we're serving v2 API,
+        the coordinator will be serialized using OrganisationV2Read schema.
+    """
+
+    def __init__(self, attribute_name: str, versioned_resource_collection: "VersionedResourceCollection | None" = None):
+        """Initialize the version-aware serializer.
+        
+        Args:
+            attribute_name: The attribute to extract (e.g., 'identifier')
+            versioned_resource_collection: Optional collection of versioned resources
+                If provided, enables full object serialization with version transformation
+        """
+        self.attribute_name = attribute_name
+        self.versioned_resource_collection = versioned_resource_collection
+
+    def serialize(self, model: MODEL, version: "Version | None" = None) -> Any:
+        """Serialize the model using version-specific transformation if available.
+        
+        Args:
+            model: The model to serialize
+            version: The API version to use for transformation
+            
+        Returns:
+            If versioned_resource_collection is provided and version is specified,
+            returns the full object serialized with version-specific schema.
+            Otherwise, returns just the attribute value (e.g., identifier).
+        """
+        if self.versioned_resource_collection and version:
+            # Import here to avoid circular dependency
+            from versioning import Version
+            versioned_resource = self.versioned_resource_collection.get(version, self.versioned_resource_collection.get(Version.LATEST))
+            if versioned_resource:
+                return versioned_resource.orm_to_read(model)
+        return getattr(model, self.attribute_name)
 
 
 @dataclasses.dataclass
@@ -99,7 +155,7 @@ class FindByIdentifierDeserializer(DeSerializer[SQLModel]):
 
     @staticmethod
     def deserialize_ids(clazz: type[SQLModel], session: Session, ids: list[int]):
-        query = select(clazz).where(clazz.identifier.in_(ids))  # noqa
+        query = select(clazz).where(clazz.identifier.in_(ids))
         existing = session.scalars(query).all()
         ids_not_found = set(ids) - {e.identifier for e in existing}
         if any(ids_not_found):
@@ -130,6 +186,37 @@ class FindByIdentifierDeserializerList(DeSerializer[SQLModel]):
         return sorted(existing, key=lambda o: o.identifier)
 
 
+def create_terms(
+    session: Session, clazz: type[NamedRelation], names: set[str]
+) -> list[NamedRelation]:
+    """
+    Create the terms with these names and return them.
+
+    Another request may create a term with the same name concurrently, which makes our insert
+    fail with an IntegrityError. In that case we use the term of the other request, and only
+    insert the terms that are still missing. Note that the terms of the other request can only be
+    read with a locking read: a regular read would not see rows that were committed after this
+    transaction started.
+    """
+    if not names:
+        return []
+    try:
+        with session.begin_nested():
+            # Always insert in the same order: concurrent requests that insert the same terms in a
+            # different order would deadlock while waiting for each other's locks.
+            new_terms = [clazz(name=name) for name in sorted(names)]
+            session.add_all(new_terms)
+        return new_terms
+    except IntegrityError:
+        query = select(clazz).where(clazz.name.in_(names)).with_for_update()  # type: ignore[attr-defined]  # noqa: E501
+        created_elsewhere = list(session.scalars(query).all())
+        found = {term.name.casefold() for term in created_elsewhere}
+        missing = {name for name in names if name.casefold() not in found}
+        if missing == names:
+            raise  # The conflict was not caused by a term that another request created.
+        return created_elsewhere + create_terms(session, clazz, missing)
+
+
 @dataclasses.dataclass
 class FindByNameDeserializer(DeSerializer[NamedRelation]):
     """Deserialization of NamedRelations: uniquely identified by their name."""
@@ -145,6 +232,9 @@ class FindByNameDeserializer(DeSerializer[NamedRelation]):
             raise ValueError(
                 "Expected a single value. Do you need to use FindByNameDeserializerList instead?"
             )
+        if not name.strip():
+            # Silently reject empty values instead of storing them as a term.
+            return None
         name = name.lower()
         query = select(self.clazz).where(self.clazz.name == name)
         item = session.scalars(query).first()
@@ -157,9 +247,7 @@ class FindByNameDeserializer(DeSerializer[NamedRelation]):
                 "Please see the endpoint for the taxonomy to see a list of allowed terms."
             )
         if item is None:
-            item = self.clazz(name=name)
-            session.add(item)
-            session.flush()
+            item = create_terms(session, self.clazz, {name})[0]
         return item.identifier
 
 
@@ -168,6 +256,7 @@ class FindByNameDeserializerList(DeSerializer[NamedRelation]):
     """Deserialization of NamedRelations: uniquely identified by their name."""
 
     clazz: type[NamedRelation]
+    case_sensitive: bool = False
 
     def deserialize(
         self, session: Session, name: list[str] | None, user: KeycloakUser | None = None
@@ -176,10 +265,15 @@ class FindByNameDeserializerList(DeSerializer[NamedRelation]):
             return []
         if not isinstance(name, list):
             raise ValueError("Expected a list. Do you need to use FindByNameDeserializer instead?")
-        names = {n.casefold() for n in name}
+        # Empty values are silently rejected instead of being stored as a term.
+        names = {n if self.case_sensitive else n.casefold() for n in name if n.strip()}
         query = select(self.clazz).where(self.clazz.name.in_(names))  # type: ignore[attr-defined]
         existing = list(session.scalars(query).all())
-        names_not_found = names - {e.name.casefold() for e in existing}
+        if self.case_sensitive:
+            # The query above is not case sensitive (MySQL default), so we filter exact matches
+            existing = [e for e in existing if e.name in names]
+        existing_names = {e.name if self.case_sensitive else e.name.casefold() for e in existing}
+        names_not_found = names - existing_names
         enforced_taxonomy = issubclass(self.clazz, Taxonomy) and (
             user is None or not user.is_connector
         )
@@ -187,13 +281,10 @@ class FindByNameDeserializerList(DeSerializer[NamedRelation]):
             illegal_names = names_not_found | {e.name for e in existing if not e.official}
             if illegal_names:
                 raise ValueError(
-                    f"The terms {illegal_names!r} are not part of the taxonomy for {self.clazz.__tablename__}. "
+                    f"The terms {illegal_names!r} are not part of the taxonomy for {self.clazz.__tablename__}. "  # noqa: E501
                     "Please see the endpoint for the taxonomy to see a list of allowed terms."
                 )
-        new_objects = [self.clazz(name=name) for name in names_not_found]
-        if any(names_not_found):
-            session.add_all(new_objects)
-            session.flush()
+        new_objects = create_terms(session, self.clazz, names_not_found)
         return sorted(existing + new_objects, key=lambda o: o.identifier)
 
 
@@ -239,32 +330,56 @@ class CastDeserializerList(CastDeserializer):
         return [self._deserialize_single_resource(v, session, user) for v in serialized]
 
 
-def create_getter_dict(attribute_serializers: Dict[str, Serializer]):
+def create_getter_dict(attribute_serializers: Dict[str, Serializer], version: "Version | None" = None):
     """Based on a dictionary of `variable_name, Serializer`, generate a `getter_dict`. A
     `getter_dict` is used by Pydantic to perform serialization.
 
     We have added a layer of Serializers instead of directly using a getter_dict, to make it
     easier to configure the serialization per object attribute, instead of for each complete
-    object."""
+    object.
+    
+    Args:
+        attribute_serializers: Dictionary mapping attribute names to their serializers
+        version: Optional API version for version-aware serialization
+    """
     attribute_names = set(attribute_serializers.keys())
+
+    def is_soft_deleted(item) -> bool:
+        if hasattr(item, "date_deleted") and item.date_deleted:
+            return True
+        if isinstance(item, AIResourceORM):
+            with DbSession() as session:
+                clazz_, resource = get_asset_by_identifier(item.identifier, session)
+                return resource.date_deleted is not None
+
+        return False  # Not sure what cases are not covered here.
 
     class GetterDictSerializer(GetterDict):
         def get(self, key: Any, default: Any = None) -> Any:
-            # if key == "has_part" and hasattr(self._obj, "ai_resource"):
-            #     return [p.identifier for p in self._obj.ai_resource.has_part]
             if key in attribute_names:
                 serializer = attribute_serializers[key]
                 attribute_value = serializer.value(model=self._obj, attribute_name=key)
                 if attribute_value is not None:
+                    # Extract version from parent model if not explicitly provided
+                    effective_version = version
+                    if effective_version is None and hasattr(self._obj, '__dict__'):
+                        effective_version = self._obj.__dict__.get('_api_version')
+                    
                     if isinstance(attribute_value, list):
-                        return [serializer.serialize(v) for v in attribute_value]
-                    return serializer.serialize(attribute_value)
+                        return [
+                            serializer.serialize(v, version=effective_version)
+                            for v in attribute_value
+                            if not is_soft_deleted(v)
+                        ]
+                    if is_soft_deleted(attribute_value):
+                        return None
+                    return serializer.serialize(attribute_value, version=effective_version)
             return super().get(key, default)
 
     return GetterDictSerializer
 
 
-def deserialize_resource_relationships(
+def deserialize_resource_relationships(  # noqa: C901
     session: Session,
     resource_class: Type[SQLModel],
     resource: SQLModel,
@@ -355,7 +470,7 @@ def deserialize_object_relationship(
         children = [children]
         children_create = [children_create]
     child_class = type(children[0])
-    for child, child_create in zip(children, children_create):
+    for child, child_create in zip(children, children_create, strict=False):
         for child_attribute in child_class.schema()["properties"]:
             if hasattr(child_create, child_attribute):
                 child_value = getattr(child_create, child_attribute)

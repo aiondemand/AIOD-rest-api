@@ -1,13 +1,15 @@
+import base64
 from datetime import datetime
 from typing import Type
 
-from pydantic import create_model
-from sqlalchemy import Column, Integer, ForeignKey, String, LargeBinary
+from fastapi.encoders import jsonable_encoder
+from pydantic import create_model, validator
+from sqlalchemy import Column, ForeignKey, LargeBinary
 from sqlmodel import Field
 
 from database.model.concept.concept import AIoDConceptBase
 from database.model.field_length import LONG, NORMAL, SHORT
-from database.model.field_length import IDENTIFIER_LENGTH
+from database.identifiers import IDENTIFIER_TYPE
 
 
 class DistributionBase(AIoDConceptBase):
@@ -51,7 +53,7 @@ class DistributionBase(AIoDConceptBase):
         "stands for 'actual system proven in operational environment'.",
         schema_extra={"example": 1},
     )
-    # Currently, only organisation accepts this field, potentially to store images (ex. organisation logo).
+    # Currently, only organisation accepts this field, potentially to store images (ex. organisation logo).  # noqa: E501
     binary_blob: bytes | None = Field(
         default=None,
         description=(
@@ -62,19 +64,35 @@ class DistributionBase(AIoDConceptBase):
         sa_column=Column(LargeBinary),
     )
 
+    @validator("binary_blob", pre=True, always=True)
+    def decode_string_to_bytes(cls, v) -> bytes | None:
+        if v is None or isinstance(v, bytes):
+            return v
+        if not isinstance(v, str):
+            raise TypeError("`binary_blob` can only be bytes, str, or None.")
+        return base64.b64decode(v)
+
+    def dict(self, *args, **kwargs):
+        # Defining it as a `Config` does not work for some reason.
+        item_dict = super().dict(*args, **kwargs)
+        item = jsonable_encoder(
+            item_dict, custom_encoder={bytes: lambda v: base64.b64encode(v).decode("utf-8")}
+        )
+        return item
+
 
 def distribution_factory(table_from: str, distribution_name="distribution") -> Type:
     name = f"{distribution_name}_{table_from}"
     DistributionORM = create_model(
         name,
         __base__=(DistributionBase,),
-        __cls_kwargs__=dict(table=True),
+        __cls_kwargs__={"table": True},
         identifier=(int | None, Field(primary_key=True)),
         asset_identifier=(
             str | None,
             Field(
                 sa_column=Column(
-                    String(IDENTIFIER_LENGTH),
+                    IDENTIFIER_TYPE,
                     ForeignKey(table_from + ".identifier", ondelete="CASCADE"),
                 )
             ),

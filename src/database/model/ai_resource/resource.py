@@ -27,6 +27,7 @@ from database.model.ai_resource.resource_table import AIResourceORM
 from database.model.ai_resource.scientific_domain import ScientificDomain
 from database.model.ai_resource.text import TextORM, Text
 from database.model.concept.concept import AIoDConceptBase, AIoDConcept
+from database.identifiers import IDENTIFIER_TYPE
 from database.model.field_length import NORMAL, IDENTIFIER_LENGTH
 from database.model.helper_functions import many_to_many_link_factory, non_abstract_subclasses
 from database.model.relationships import OneToMany, OneToOne, ManyToMany
@@ -38,6 +39,13 @@ from database.model.serializers import (
     FindByNameDeserializerList,
 )
 from database.model.resource_read_and_create import resource_read
+from database.model.named_relation import create_taxonomy
+
+AIParadigm = create_taxonomy(
+    class_name="AIParadigm",
+    table_name="ai_paradigm",
+    plural_name="AI paradigms",
+)
 
 
 class AIResourceBase(AIoDConceptBase, metaclass=abc.ABCMeta):
@@ -63,9 +71,10 @@ class AIResourceBase(AIoDConceptBase, metaclass=abc.ABCMeta):
 class AIResource(AIResourceBase, AIoDConcept, metaclass=abc.ABCMeta):
     ai_resource_id: str | None = Field(
         max_length=IDENTIFIER_LENGTH,
+        sa_type=IDENTIFIER_TYPE,
         # Initializing `sa_column` instead doesn't work. Perhaps because it'd be used twice?
         sa_column_args=[ForeignKey("ai_resource.identifier", onupdate="CASCADE")],
-        sa_column_kwargs=dict(nullable=True, index=True, unique=True),
+        sa_column_kwargs={"nullable": True, "index": True, "unique": True},
     )
     ai_resource_identifier: AIResourceORM | None = Relationship()
 
@@ -80,9 +89,10 @@ class AIResource(AIResourceBase, AIoDConcept, metaclass=abc.ABCMeta):
     industrial_sector: list[IndustrialSector] = Relationship()  # type: ignore[valid-type]
     research_area: list[ResearchArea] = Relationship()  # type: ignore[valid-type]
     scientific_domain: list[ScientificDomain] = Relationship()  # type: ignore[valid-type]
+    falls_under_paradigm: list[AIParadigm] = Relationship()  # type: ignore[valid-type]
 
     contact: list[Contact] = Relationship()
-    contacts: list[Contact] = Relationship(sa_relationship_kwargs=dict(viewonly=True))
+    contacts: list[Contact] = Relationship(sa_relationship_kwargs={"viewonly": True})
     creator: list[Contact] = Relationship()
 
     media: list = Relationship(sa_relationship_kwargs={"cascade": "all, delete"})
@@ -119,7 +129,7 @@ class AIResource(AIResourceBase, AIoDConcept, metaclass=abc.ABCMeta):
             description="An alias for the item, commonly used for the resource instead of the "
             "name.",
             _serializer=AttributeSerializer("name"),
-            deserializer=FindByNameDeserializerList(AlternateName),
+            deserializer=FindByNameDeserializerList(AlternateName, case_sensitive=True),
             example=["alias 1", "alias 2"],
             default_factory_pydantic=list,
             on_delete_trigger_orphan_deletion=lambda: [
@@ -184,6 +194,15 @@ class AIResource(AIResourceBase, AIoDConcept, metaclass=abc.ABCMeta):
             _serializer=AttributeSerializer("name"),
             deserializer=FindByNameDeserializerList(ScientificDomain),
             example=["Computer and Information Sciences", "Mathematics"],
+            default_factory_pydantic=list,
+        )
+        falls_under_paradigm: list[str] = ManyToMany(
+            description="The AI paradigm this project falls under. See"
+            f'<a href="{CONFIG.get("domain")}docs#/Taxonomies/ai_paradigm_AI_paradigms_get">AI Paradigms</a> '  # noqa: E501
+            "for more information.",
+            _serializer=AttributeSerializer("name"),
+            deserializer=FindByNameDeserializerList(AIParadigm),
+            example=["Collaborative AI", "Explainable AI"],
             default_factory_pydantic=list,
         )
         # TODO(jos): documentedIn - KnowledgeAsset. This should probably be defined on ResourceTable
@@ -265,8 +284,10 @@ class AIResource(AIResourceBase, AIoDConcept, metaclass=abc.ABCMeta):
             "industrial_sector",
             "research_area",
             "scientific_domain",
+            "ai_paradigm",
         ):
-            relationships[table_to].link_model = many_to_many_link_factory(
+            relationship = "falls_under_paradigm" if table_to == "ai_paradigm" else table_to
+            relationships[relationship].link_model = many_to_many_link_factory(
                 table_from=cls.__tablename__, table_to=table_to, from_identifier_type=str
             )
 
@@ -288,6 +309,6 @@ class AIResource(AIResourceBase, AIoDConcept, metaclass=abc.ABCMeta):
         relationships["contacts"].link_model = link_model_contact
         relationships["creator"].link_model = link_model_creator
 
-        relationships["description"].sa_relationship_kwargs = dict(
-            foreign_keys=f"[{cls.__name__}.description_identifier]"
-        )
+        relationships["description"].sa_relationship_kwargs = {
+            "foreign_keys": f"[{cls.__name__}.description_identifier]"
+        }
