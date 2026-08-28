@@ -1,7 +1,8 @@
 image:
-  repository: antganios/aiod_logstash #also change this image into harbor 
-  tag: latest
+  repository: ""
+  tag: ""
   pullPolicy: IfNotPresent
+  pullSecret: ""
 
 javaOpts: "-Xms1g -Xmx1g"
 

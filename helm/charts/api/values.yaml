@@ -1,13 +1,33 @@
 replicaCount: 1
 
 image:
-  repository: antganios/aiod-rest-api #change this into harbor thing
-  tag: latest
+  repository: ""
+  tag: ""
   pullPolicy: Always
+  pullSecret: ""
 
 service:
   type: NodePort
   port: 8000
+
+ingress:
+  enabled: true
+  # No default host: production was hardcoded here, which silently pointed
+  # every environment at api.aiodp.eu. CI must set it per environment.
+  host: ""
+  path: /
+  className: "nginx"
+  proxyBodySize: "50m"
+  annotations: {}
+  tls: []
+
+# Public Keycloak endpoints the API advertises. Must match the environment's
+# Keycloak ingress, or OAuth redirects break.
+auth:
+  hostname: "https://auth.aiodp.eu/"
+  keycloakPort: 8081
+  redirectUris: "https://auth.aiodp.eu/docs/oauth2-redirect"
+  postLogoutRedirectUris: "https://auth.aiodp.eu/aiod-auth/realms/aiod/protocol/openid-connect/logout"
 
 
 volumes:

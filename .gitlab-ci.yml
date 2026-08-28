@@ -1,44 +1,113 @@
 stages:
   - build
-  - deploy-dev
+  - deploy-stage
+
+variables:
+  CI_TOOLS_IMAGE: "harbor.aiodp.ai/cvm-public/ci-tools"
+  IMAGE_REPO: "${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}"
+  IMAGE_TAG: "${CI_COMMIT_SHORT_SHA}"
 
 build:
   stage: build
-  image: harbor.deployai.eu/cvm-public/ci-tools
+  image: "${CI_TOOLS_IMAGE}"
   variables:
-    IMAGE: "${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest"
+    IMAGE: "${IMAGE_REPO}:${IMAGE_TAG}"
   script:
-    - docker build -t "${IMAGE}" .
     - docker login -u "${HARBOR_RW_USER}" -p "${HARBOR_RW_PASSWORD}" "${HARBOR_HOST}"
+    - docker build -t "${IMAGE}" -t "${IMAGE_REPO}:latest" .
     - docker push "${IMAGE}"
+    - docker push "${IMAGE_REPO}:latest"
   only:
     - main
   tags:
     - shared
 
-deploy-dev:
-  stage: deploy-dev
-  image: harbor.deployai.eu/cvm-public/ci-tools
+deploy-stage:
+  stage: deploy-stage
+  image: "${CI_TOOLS_IMAGE}"
   needs: ["build"]
+  environment:
+    name: stage
   variables:
-    RELEASE_NAME: "aiod-rest-api"
-    CHART_DIR: "helm-charts"
-    HELM_NAMESPACE: "${KUBE_NAMESPACE:-default}"
+    HELM_NAMESPACE: "ncsr"
     PERSISTENCE_SIZE: "10Gi"
-    IMAGE: "${HARBOR_HOST}/${HARBOR_PATH}/${CI_PROJECT_NAME}:latest"
+    PULL_SECRET: "harbor-pull"
+    # Release names are load-bearing: templates build resource names from
+    # .Release.Name, and other charts reference those names literally.
+    #   api  -> <release>-svc / -configmap, referenced by the api Deployment
+    #   es   -> <release>-logstash-setup / -logstash-shared, referenced by logstash
+    RELEASE_API: "aiod-metadata-catalogue-api"
+    RELEASE_CONFIG: "aiod-metadata-catalogue-config"
+    RELEASE_DB: "aiod-metadata-catalogue-db"
+    RELEASE_ES: "elasticsearch"
+    RELEASE_KEYCLOAK: "keycloak"
+    RELEASE_LOGSTASH: "logstash"
   before_script:
-    - echo "$KUBECONFIG_B64" | base64 -d > kubeconfig.yaml
-    - chmod 600 kubeconfig.yaml
-    - export KUBECONFIG=$PWD/kubeconfig.yaml
-  script: | 
-    helm upgrade --create-namespace --install -n ncsr aiod-rest-api ./helm-charts \
-    --set persistence.size="$PERSISTENCE_SIZE" \
-    --set secrets.keycloakClientSecret="$KEYCLOAK_CLIENT_SECRET" \
-    --set secrets.esPassword="$ES_PASSWORD" \
-    --set secrets.mysqlRootPassword="$MYSQL_ROOT_PASSWORD" \
-    --set-file files.configOverrideToml=src/config.default.toml \
-    --set-file files.versionsToml=src/versions.toml
+    - |
+      set -e
+      test -n "$KUBECONFIG_STAGE" || { echo "KUBECONFIG_STAGE is not set"; exit 1; }
+      # File-type CI variable => $KUBECONFIG_STAGE is a path; Variable-type => base64 content
+      if [ -f "$KUBECONFIG_STAGE" ]; then
+        install -m 600 "$KUBECONFIG_STAGE" /tmp/kubeconfig.yaml
+      else
+        echo "$KUBECONFIG_STAGE" | base64 -d > /tmp/kubeconfig.yaml
+        chmod 600 /tmp/kubeconfig.yaml
+      fi
+      export KUBECONFIG=/tmp/kubeconfig.yaml
+      kubectl -n "$HELM_NAMESPACE" version --request-timeout=15s >/dev/null
+  script: |
+    set -e
+    HELM="helm upgrade --install --create-namespace -n $HELM_NAMESPACE --wait --timeout 10m"
 
+    # Credentials for nodes to pull the API image from private Harbor.
+    kubectl create namespace "$HELM_NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+    kubectl -n "$HELM_NAMESPACE" create secret docker-registry "$PULL_SECRET" \
+      --docker-server="$HARBOR_HOST" \
+      --docker-username="$HARBOR_RW_USER" \
+      --docker-password="$HARBOR_RW_PASSWORD" \
+      --dry-run=client -o yaml | kubectl apply -f -
+
+    # 1. Shared secrets — every other chart reads aiod-metadata-catalogue-secrets.
+    $HELM "$RELEASE_CONFIG" ./helm/charts/config \
+      --set secrets.keycloakClientSecret="$KEYCLOAK_CLIENT_SECRET" \
+      --set secrets.esUser="$ES_USER" \
+      --set secrets.esPassword="$ES_PASSWORD" \
+      --set secrets.mysqlRootPassword="$MYSQL_ROOT_PASSWORD" \
+      --set secrets.postgresqlRootPassword="$POSTGRESQL_ROOT_PASSWORD" \
+      --set secrets.keycloakAdminPassword="$KEYCLOAK_ADMIN_PASSWORD" \
+      --set secrets.reviewerRoleName="$REVIEWER_ROLE_NAME" \
+      --set secrets.adminRoleName="$ADMIN_ROLE_NAME"
+
+    # 2. Stateful backends.
+    $HELM "$RELEASE_DB" ./helm/charts/database \
+      --set persistence.size="$PERSISTENCE_SIZE"
+
+    $HELM "$RELEASE_KEYCLOAK" ./helm/charts/keycloak
+
+    # 3. Elasticsearch, including the setup Job that runs the API image.
+    $HELM "$RELEASE_ES" ./helm/charts/elasticsearch \
+      --set setupJob.image.repository="$IMAGE_REPO" \
+      --set setupJob.image.tag="$IMAGE_TAG" \
+      --set setupJob.image.pullSecret="$PULL_SECRET"
+
+    # 4. Logstash waits on <RELEASE_ES>-logstash-setup, so it goes after ES.
+    $HELM "$RELEASE_LOGSTASH" ./helm/charts/logstash \
+      --set image.repository="$LOGSTASH_IMAGE_REPO" \
+      --set image.tag="$LOGSTASH_IMAGE_TAG" \
+      --set image.pullSecret="$PULL_SECRET" \
+      --set elasticsearch.releaseName="$RELEASE_ES"
+
+    # 5. API last — it waits on MySQL and needs the secrets above.
+    $HELM "$RELEASE_API" ./helm/charts/api \
+      --set image.repository="$IMAGE_REPO" \
+      --set image.tag="$IMAGE_TAG" \
+      --set image.pullSecret="$PULL_SECRET" \
+      --set ingress.host="$API_INGRESS_HOST" \
+      --set auth.hostname="$AUTH_HOSTNAME" \
+      --set auth.redirectUris="${AUTH_HOSTNAME}docs/oauth2-redirect" \
+      --set auth.postLogoutRedirectUris="${AUTH_HOSTNAME}aiod-auth/realms/aiod/protocol/openid-connect/logout" \
+      --set-file files.configOverrideToml=src/config.default.toml \
+      --set-file files.versionsToml=src/versions.toml
   only:
     - main
   tags:

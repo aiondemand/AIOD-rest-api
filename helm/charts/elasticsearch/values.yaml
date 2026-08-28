@@ -37,10 +37,12 @@ config:
 
 setupJob:
   enabled: true
+  # Runs the API image; CI sets these to the same build the api chart deploys.
   image:
-    repository: antganios/aiod-rest-api
-    tag: latest
+    repository: ""
+    tag: ""
     pullPolicy: Always
+    pullSecret: ""
   
   
   resources:

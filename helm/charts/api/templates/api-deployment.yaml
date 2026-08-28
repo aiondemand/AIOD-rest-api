@@ -16,6 +16,10 @@ spec:
         app: aiod-metadata-catalogue
         app.kubernetes.io/component: api
     spec:
+      {{- with .Values.image.pullSecret }}
+      imagePullSecrets:
+        - name: {{ . }}
+      {{- end }}
       initContainers:
         - name: wait-for-mysql
           image: busybox:1.36
@@ -54,13 +58,13 @@ spec:
                   name: aiod-metadata-catalogue-secrets
                   key: ES_PASSWORD
             - name: HOSTNAME
-              value: "https://auth.aiodp.eu/"
+              value: {{ .Values.auth.hostname | quote }}
             - name: AIOD_KEYCLOAK_PORT
-              value: "8081"
+              value: {{ .Values.auth.keycloakPort | quote }}
             - name: REDIRECT_URIS
-              value: "https://auth.aiodp.eu/docs/oauth2-redirect"
+              value: {{ .Values.auth.redirectUris | quote }}
             - name: POST_LOGOUT_REDIRECT_URIS
-              value: "https://auth.aiodp.eu/aiod-auth/realms/aiod/protocol/openid-connect/logout"
+              value: {{ .Values.auth.postLogoutRedirectUris | quote }}
 
           volumeMounts:
             - name: aiod-metadata-catalogue-api-configmap
@@ -85,4 +89,4 @@ spec:
       volumes:
         - name: aiod-metadata-catalogue-api-configmap
           configMap:
-            name: aiod-metadata-catalogue-api-configmap
+            name: {{ .Release.Name }}-configmap
