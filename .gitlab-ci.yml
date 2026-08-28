@@ -31,6 +31,7 @@ deploy-stage:
   variables:
     HELM_NAMESPACE: "ncsr"
     PULL_SECRET: "harbor-pull"
+    KUBE_CONTEXT: "rancher-deployai-mc3a-stage-rke2"
     RELEASE_API: "aiod-metadata-catalogue-api"
   before_script:
     - |
@@ -45,12 +46,37 @@ deploy-stage:
         printf '%s' "$KUBECONFIG_STAGE" | base64 -d > /tmp/kubeconfig.yaml
       fi
       export KUBECONFIG=/tmp/kubeconfig.yaml
+      # Pin the context. A Rancher kubeconfig usually also carries a plain
+      # "rancher" context whose server has no /k8s/clusters/<id> path; picking
+      # that one authenticates as system:unauthenticated. If the configured
+      # name is absent (the group-level kubeconfig may differ), fall back to
+      # whichever context points at the downstream cluster.
+      echo "available contexts:"; kubectl config get-contexts -o name | sed 's/^/  /'
+      if kubectl config get-contexts -o name | grep -qx "$KUBE_CONTEXT"; then
+        kubectl config use-context "$KUBE_CONTEXT"
+      else
+        AUTO=$(kubectl config view -o jsonpath='{range .contexts[*]}{.name}{"\t"}{.context.cluster}{"\n"}{end}' \
+          | while IFS="$(printf '\t')" read -r ctx cl; do
+              srv=$(kubectl config view -o jsonpath="{.clusters[?(@.name==\"$cl\")].cluster.server}")
+              case "$srv" in *"/k8s/clusters/"*) echo "$ctx"; break;; esac
+            done)
+        test -n "$AUTO" || { echo "no context targets a downstream cluster"; exit 1; }
+        echo "context '$KUBE_CONTEXT' not found; using '$AUTO'"
+        kubectl config use-context "$AUTO"
+      fi
 
       grep -q 'apiVersion' /tmp/kubeconfig.yaml || { echo "kubeconfig did not decode to YAML"; exit 1; }
       if grep -q 'exec:' /tmp/kubeconfig.yaml; then
         echo "kubeconfig uses an exec credential plugin, which cannot work in CI."
         echo "Use a ServiceAccount token kubeconfig instead."; exit 1
       fi
+      # Fingerprint only — never prints the token itself. Compare against the
+      # same values computed from a kubeconfig that is known to work.
+      echo "ctx    : $(grep -m1 '^current-context:' /tmp/kubeconfig.yaml | awk '{print $2}')"
+      grep -E '^[[:space:]]*server:' /tmp/kubeconfig.yaml | sed 's/^[[:space:]]*/server : /'
+      TOK=$(grep -E '^[[:space:]]*token:' /tmp/kubeconfig.yaml | head -1 | sed 's/.*token:[[:space:]]*//' | tr -d '"'\''')
+      echo "token  : len=${#TOK} sha=$(printf '%s' "$TOK" | sha256sum | cut -c1-12) name=${TOK%%:*}"
+
       kubectl auth whoami 2>/dev/null || true
       kubectl -n "$HELM_NAMESPACE" get serviceaccounts >/dev/null || {
         echo "kubeconfig authenticated as an unprivileged/unauthenticated user"; exit 1; }
