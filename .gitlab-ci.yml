@@ -36,21 +36,13 @@ deploy-stage:
   before_script:
     - |
       set -e
-      test -n "$KUBECONFIG_STAGE" || { echo "KUBECONFIG_STAGE is not set"; exit 1; }
+      # KUBECONFIG_B64 is a project-level variable (base64 of the kubeconfig).
+      # KUBECONFIG_STAGE is inherited from the parent group and not editable
+      # here, so it is deliberately not used.
+      test -n "$KUBECONFIG_B64" || { echo "KUBECONFIG_B64 is not set"; exit 1; }
       umask 077
-      if [ -f "$KUBECONFIG_STAGE" ]; then
-        cp "$KUBECONFIG_STAGE" /tmp/kubeconfig.yaml
-      elif printf '%s' "$KUBECONFIG_STAGE" | grep -q 'apiVersion'; then
-        printf '%s' "$KUBECONFIG_STAGE" > /tmp/kubeconfig.yaml
-      else
-        printf '%s' "$KUBECONFIG_STAGE" | base64 -d > /tmp/kubeconfig.yaml
-      fi
+      printf '%s' "$KUBECONFIG_B64" | base64 -d > /tmp/kubeconfig.yaml
       export KUBECONFIG=/tmp/kubeconfig.yaml
-      # Pin the context. A Rancher kubeconfig usually also carries a plain
-      # "rancher" context whose server has no /k8s/clusters/<id> path; picking
-      # that one authenticates as system:unauthenticated. If the configured
-      # name is absent (the group-level kubeconfig may differ), fall back to
-      # whichever context points at the downstream cluster.
       echo "available contexts:"; kubectl config get-contexts -o name | sed 's/^/  /'
       if kubectl config get-contexts -o name | grep -qx "$KUBE_CONTEXT"; then
         kubectl config use-context "$KUBE_CONTEXT"
