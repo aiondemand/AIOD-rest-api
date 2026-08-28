@@ -28,11 +28,14 @@ deploy-stage:
   needs: ["build"]
   environment:
     name: stage
+    url: "https://api.stage.deployai.eu"
   variables:
     HELM_NAMESPACE: "ncsr"
     PULL_SECRET: "harbor-pull"
     KUBE_CONTEXT: "rancher-deployai-mc3a-stage-rke2"
     RELEASE_API: "aiod-metadata-catalogue-api"
+    API_INGRESS_HOST: "api.stage.deployai.eu"
+    # environment: url below should track this host
   before_script:
     - |
       set -e
@@ -74,15 +77,23 @@ deploy-stage:
         echo "kubeconfig authenticated as an unprivileged/unauthenticated user"; exit 1; }
   script: |
     set -e
+    # Only override the Keycloak URLs when AUTH_HOSTNAME is provided; passing
+    # it empty would blank them rather than fall back to the chart defaults.
+    AUTH_ARGS=""
+    if [ -n "$AUTH_HOSTNAME" ]; then
+      case "$AUTH_HOSTNAME" in */) ;; *) AUTH_HOSTNAME="$AUTH_HOSTNAME/";; esac
+      AUTH_ARGS="--set auth.hostname=$AUTH_HOSTNAME"
+      AUTH_ARGS="$AUTH_ARGS --set auth.redirectUris=${AUTH_HOSTNAME}docs/oauth2-redirect"
+      AUTH_ARGS="$AUTH_ARGS --set auth.postLogoutRedirectUris=${AUTH_HOSTNAME}aiod-auth/realms/aiod/protocol/openid-connect/logout"
+    fi
+
     helm upgrade --install -n "$HELM_NAMESPACE" "$RELEASE_API" ./helm/charts/api \
       --wait --timeout 10m \
       --set image.repository="$IMAGE_REPO" \
       --set image.tag="$IMAGE_TAG" \
       --set image.pullSecret="$PULL_SECRET" \
       --set ingress.host="$API_INGRESS_HOST" \
-      --set auth.hostname="$AUTH_HOSTNAME" \
-      --set auth.redirectUris="${AUTH_HOSTNAME}docs/oauth2-redirect" \
-      --set auth.postLogoutRedirectUris="${AUTH_HOSTNAME}aiod-auth/realms/aiod/protocol/openid-connect/logout" \
+      $AUTH_ARGS \
       --set-file files.configOverrideToml=src/config.default.toml \
       --set-file files.versionsToml=src/versions.toml
   only:

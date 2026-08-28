@@ -17,7 +17,7 @@ spec:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   rules:
-    - host: {{ required "set ingress.host (e.g. --set api.ingress.host=stage-api.aiodp.eu)" .Values.ingress.host }}
+    - host: {{ required "set ingress.host (e.g. --set ingress.host=api.stage.deployai.eu)" .Values.ingress.host }}
       http:
         paths:
           - path: {{ .Values.ingress.path }}
