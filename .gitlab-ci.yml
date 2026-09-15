@@ -94,7 +94,7 @@ deploy-stage:
       --set image.pullSecret="$PULL_SECRET" \
       --set ingress.host="$API_INGRESS_HOST" \
       $AUTH_ARGS \
-      --set-file files.configOverrideToml=src/config.default.toml \
+      --set-file files.configOverrideToml=helm/charts/api/files/config.stage.toml \
       --set-file files.versionsToml=src/versions.toml
   only:
     - main

@@ -1,0 +1,44 @@
+# Stage (Kubernetes) overrides for src/config.default.toml.
+#
+# config.default.toml targets docker-compose, where services resolve by compose
+# service name (sqlserver, keycloak). In the cluster those names do not exist;
+# resolution goes through Kubernetes Services instead. Keep this file in sync
+# with the Service names rendered by helm/charts/database and helm/charts/keycloak.
+
+domain = "https://api.stage.deployai.eu/"
+
+[configuration]
+versions = "versions.toml"
+
+[database]
+# helm/charts/database -> Service "aiod-metadata-catalogue-mysql-svc"
+host = "aiod-metadata-catalogue-mysql-svc"
+port = 3306
+database = "aiod"
+username = "root"
+# Overridden at runtime from the aiod-metadata-catalogue-secrets Secret.
+password = "ok"
+
+build_database = "if-absent"
+
+[dev]
+reload = false
+request_timeout = 10
+log_level = "INFO"
+disable_reviews = false
+url_prefix = ""
+taxonomy = ""
+
+[keycloak]
+# helm/charts/keycloak -> Service "keycloak-svc" on port 8080 (in-cluster).
+server_url = "http://keycloak-svc:8080/aiod-auth/"
+realm = "aiod"
+client_id = "aiod-api"
+client_id_swagger = "aiod-api-swagger"
+# Must be the browser-reachable URL (keycloak-ingress host), not the in-cluster one.
+openid_connect_url = "https://auth.stage.deployai.eu/aiod-auth/realms/aiod/.well-known/openid-configuration"
+scopes = "openid profile roles"
+
+[rate_limits]
+max_submissions_per_user = 10
+submission_window_seconds = 3600
