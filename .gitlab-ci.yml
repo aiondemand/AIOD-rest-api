@@ -77,6 +77,14 @@ deploy-stage:
         echo "kubeconfig authenticated as an unprivileged/unauthenticated user"; exit 1; }
   script: |
     set -e
+    # Nodes pull the API image from private Harbor. Recreate the pull secret
+    # each deploy so the name in image.pullSecret always exists in the namespace.
+    kubectl -n "$HELM_NAMESPACE" create secret docker-registry "$PULL_SECRET" \
+      --docker-server="$HARBOR_HOST" \
+      --docker-username="$HARBOR_RW_USER" \
+      --docker-password="$HARBOR_RW_PASSWORD" \
+      --dry-run=client -o yaml | kubectl apply -f -
+
     # Only override the Keycloak URLs when AUTH_HOSTNAME is provided; passing
     # it empty would blank them rather than fall back to the chart defaults.
     AUTH_ARGS=""
