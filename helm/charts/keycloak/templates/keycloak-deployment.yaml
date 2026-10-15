@@ -78,6 +78,8 @@ spec:
               value: "true"
             - name: KC_METRICS_ENABLED
               value: "true"
+            - name: KC_CACHE
+              value: "local"
           volumeMounts:
             # Theme JAR mounted directly into Keycloak providers directory
             - name: theme
