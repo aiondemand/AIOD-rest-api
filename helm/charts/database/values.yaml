@@ -9,10 +9,21 @@ persistence:
   enabled: true
   size: 50Gi
   storageClass: ""
+# Memory request equals the limit, so the node reserves all of it and MySQL is
+# never the pod evicted or OOM-killed first.
 resources:
   limits:
-    cpu: 3000m
-    memory: 4Gi
+    cpu: "2"
+    memory: 6Gi
   requests:
-    cpu: 1500m
-    memory: 2Gi
+    cpu: "1"
+    memory: 6Gi
+
+# mysqld options. The buffer pool caches table data in memory: about two thirds
+# of the memory limit, leaving room for per-connection buffers. The default
+# (128M) is far smaller than the catalogue's ~6.4 GB of data.
+args:
+  - --innodb-buffer-pool-size=4G
+  - --max-connections=200
+  - --slow-query-log=ON
+  - --long-query-time=1

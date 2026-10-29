@@ -9,6 +9,9 @@ input {
     jdbc_password => "{{db_pass}}"
     clean_run => true
     record_last_run => false
+    # This pipeline runs once, at startup, but its connections stay open (Sequel sets
+    # wait_timeout to ~25 days). Let MySQL close them 5 minutes after the run.
+    sequel_opts => { "timeout" => 300 }
     statement_filepath => "/usr/share/logstash/sql/init_{{entity}}.sql"
     type => "{{entity}}"
   }

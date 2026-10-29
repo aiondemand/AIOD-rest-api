@@ -73,6 +73,10 @@ spec:
             secretKeyRef:
               name: aiod-metadata-catalogue-secrets
               key: ES_PASSWORD
+        - name: LOGSTASH_SYNC_SCHEDULE
+          value: {{ .Values.setupJob.syncSchedule | quote }}
+        - name: LOGSTASH_RM_SCHEDULE
+          value: {{ .Values.setupJob.rmSchedule | quote }}
         volumeMounts:
         - name: logstash
           mountPath: /logstash

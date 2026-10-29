@@ -86,6 +86,10 @@ spec:
             timeoutSeconds: {{ .Values.healthcheck.timeoutSeconds }}
             successThreshold: {{ .Values.healthcheck.successThreshold }}
             failureThreshold: {{ .Values.healthcheck.failureThreshold }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
       volumes:
         - name: aiod-metadata-catalogue-api-configmap
           configMap:

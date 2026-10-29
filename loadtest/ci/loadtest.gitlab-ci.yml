@@ -1,0 +1,81 @@
+# Proposed GitLab CI jobs for the load tests. Not active until wired in:
+#
+#   # .gitlab-ci.yml
+#   stages:
+#     - build
+#     - deploy-stage
+#     - loadtest
+#   include:
+#     - local: loadtest/ci/loadtest.gitlab-ci.yml
+#
+# - smoke runs after every deploy of main to stage.
+# - load and stress run from a pipeline schedule (set the schedule variable
+#   LOADTEST_SCHEDULE to "load" or "stress"), or manually from a main pipeline.
+# - resource_group makes sure two load tests never run at the same time.
+# - The jobs reuse deploy-stage's kubeconfig setup. Its credentials must be
+#   allowed to create ConfigMaps and Jobs and to read pods and their logs in
+#   the namespace.
+
+.loadtest:
+  stage: loadtest
+  image: "${CI_TOOLS_IMAGE}"
+  needs:
+    - job: deploy-stage
+      optional: true
+  resource_group: loadtest-stage
+  variables:
+    HELM_NAMESPACE: "ncsr"
+    KUBE_CONTEXT: "rancher-deployai-mc3a-stage-rke2"
+    LOADTEST_NAMESPACE: "ncsr"
+    # The API's in-cluster Service: measures the API itself, without the
+    # ingress and TLS. Use https://api.stage.deployai.eu to include them.
+    LOADTEST_BASE_URL: "http://aiod-metadata-catalogue-api-svc.ncsr.svc.cluster.local:8000"
+    LOADTEST_RESULTS_DIR: "loadtest-results"
+    # If nodes cannot pull from Docker Hub, mirror the image to Harbor:
+    # LOADTEST_K6_IMAGE: "harbor.aiodp.ai/<project>/k6:2.3.0"
+    # LOADTEST_PULL_SECRET: "harbor-pull"
+  before_script: !reference [deploy-stage, before_script]
+  script:
+    - bash loadtest/ci/run-k8s.sh
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - loadtest-results/
+    reports:
+      junit: loadtest-results/junit.xml
+  # Report without blocking the pipeline until the thresholds have been
+  # agreed on; stage is currently far from the 2 s target.
+  allow_failure: true
+  tags:
+    - shared
+
+loadtest-smoke:
+  extends: .loadtest
+  variables:
+    LOADTEST_PROFILE: "smoke"
+  timeout: 1h
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+
+loadtest-load:
+  extends: .loadtest
+  variables:
+    LOADTEST_PROFILE: "load"
+    # LOADTEST_ENV_LOAD_PEAK_VUS: "50"
+  timeout: 3h
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $LOADTEST_SCHEDULE == "load"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+
+loadtest-stress:
+  extends: .loadtest
+  variables:
+    LOADTEST_PROFILE: "stress"
+    # LOADTEST_ENV_STRESS_SPIKE_RATE: "50"
+  timeout: 2h
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $LOADTEST_SCHEDULE == "stress"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual

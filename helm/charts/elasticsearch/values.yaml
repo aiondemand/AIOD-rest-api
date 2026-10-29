@@ -5,7 +5,9 @@ image:
 
 elasticsearch:
   user: "elastic"
-  javaOpts: "-Xms512m -Xmx512m"
+  # Heap at most half of the memory limit: Lucene relies on the rest (off-heap
+  # structures and the file cache) for search speed.
+  javaOpts: "-Xms1g -Xmx1g"
   discoveryType: "single-node"
 
 service:
@@ -16,10 +18,10 @@ service:
 resources:
   limits:
     cpu: 1000m
-    memory: 2Gi
+    memory: 3Gi
   requests:
     cpu: 500m
-    memory: 1Gi
+    memory: 2Gi
 
 healthcheck:
   enabled: true
@@ -43,8 +45,11 @@ setupJob:
     tag: ""
     pullPolicy: Always
     pullSecret: ""
-  
-  
+  # When Logstash syncs MySQL to Elasticsearch (cron with a leading seconds
+  # field). Search results lag MySQL by up to one interval.
+  syncSchedule: "0 0 * * * *"  # changed and new assets: hourly, on the hour
+  rmSchedule: "0 30 * * * *"  # deleted and unpublished assets: hourly, at half past
+
   resources:
     limits:
       cpu: 500m

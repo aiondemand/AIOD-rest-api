@@ -44,6 +44,16 @@ It also generates the configuration files needed for Logstash to run the sync sc
 All generated files contain the preamble defined in `file_header.py`.
 Additionally, the `logstash/config/config` directory contains additional files used for the configuration of logstash, such as the JVM options.
 
+### Sync Schedule
+
+The sync queries run hourly by default: changed assets on the hour, removed ones at half past.
+Each run scans the asset tables, so running them often keeps MySQL busy, while running them
+rarely means search results lag behind the database for longer. Set `LOGSTASH_SYNC_SCHEDULE`
+and `LOGSTASH_RM_SCHEDULE` for the `es_logstash_setup` service (`setupJob.syncSchedule` and
+`setupJob.rmSchedule` in the Elasticsearch Helm chart) to change this. Both take a cron
+expression with a leading seconds field, e.g. `0 */5 * * * *` for every five minutes.
+The files are generated when `es_logstash_setup` runs; restart Logstash afterwards to load them.
+
 ### Creating a New Index
 To create a new index for an asset supported in the metadata catalogue REST API, you simply need to create the respective "search router", more on that below.
 

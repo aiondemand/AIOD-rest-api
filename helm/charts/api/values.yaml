@@ -33,7 +33,16 @@ auth:
 volumes:
   versionsToml: ""
 
-resources: {}
+# One uvicorn process. Python runs one thread at a time, so it cannot use much
+# more than one core; memory covers large responses (limit=1000, /keywords).
+# Raise both per extra uvicorn worker (about 1 CPU and 500Mi each).
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
 nodeSelector: {}
 tolerations: []
 affinity: {}

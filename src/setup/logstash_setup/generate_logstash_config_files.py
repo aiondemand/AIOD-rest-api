@@ -35,6 +35,12 @@ DB_PASS = os.environ["MYSQL_ROOT_PASSWORD"]
 ES_USER = os.environ["ES_USER"]
 ES_PASS = os.environ["ES_PASSWORD"]
 
+# When Logstash looks for changed (sync) and removed (rm) assets, as rufus-scheduler cron
+# expressions with a leading seconds field. Every run scans the asset tables in MySQL, so
+# frequent runs keep the database busy; search results lag MySQL by up to one interval.
+SYNC_SCHEDULE = os.environ.get("LOGSTASH_SYNC_SCHEDULE") or "0 0 * * * *"  # hourly, on the hour
+RM_SCHEDULE = os.environ.get("LOGSTASH_RM_SCHEDULE") or "0 30 * * * *"  # hourly, at half past
+
 
 def generate_file(file_path, template, file_data):
     with open(file_path, "w") as f:
@@ -75,6 +81,8 @@ def main():
         "db_user": DB_USER,
         "db_pass": DB_PASS,
         "entities": entities.keys(),
+        "sync_schedule": SYNC_SCHEDULE,
+        "rm_schedule": RM_SCHEDULE,
     }
     logging.info("Generating configuration files...")
     config_file = os.path.join(PATH_CONFIG, "logstash.yml")

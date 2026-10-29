@@ -208,6 +208,8 @@ services:
       - MYSQL_ROOT_PASSWORD=$MYSQL_ROOT_PASSWORD
       - ES_USER=$ES_USER
       - ES_PASSWORD=$ES_PASSWORD
+      - LOGSTASH_SYNC_SCHEDULE=${LOGSTASH_SYNC_SCHEDULE:-}
+      - LOGSTASH_RM_SCHEDULE=${LOGSTASH_RM_SCHEDULE:-}
     volumes:
       - ./src/config.override.toml:/app/config.override.toml:ro
       - ./logstash:/logstash

@@ -1,0 +1,81 @@
+# k6 load-test Job. Rendered by ../ci/run-k8s.sh, which fills in the
+# upper-case placeholders and creates the ConfigMap holding ../scripts.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: __NAME__
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: aiod-loadtest
+    aiod-loadtest/profile: __PROFILE__
+    aiod-loadtest/run: "__RUN_ID__"
+spec:
+  # A load test must not be retried automatically.
+  backoffLimit: 0
+  activeDeadlineSeconds: __DEADLINE_SECONDS__
+  # Keeps the finished pod (and its logs) for a day.
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: aiod-loadtest
+        aiod-loadtest/run: "__RUN_ID__"
+    spec:
+      restartPolicy: Never
+      # Keep the load generator off the nodes running the API and MySQL, so
+      # that it does not compete with them for CPU.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values: ["aiod-metadata-catalogue", "aiod-metadata-catalogue-mysql"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 12345
+        seccompProfile:
+          type: RuntimeDefault
+      # __IMAGE_PULL_SECRETS__
+      containers:
+        - name: k6
+          image: __IMAGE__
+          args: ["run", "--no-color", "/scripts/main.js"]
+          env:
+            - name: PROFILE
+              value: "__PROFILE__"
+            - name: BASE_URL
+              value: "__BASE_URL__"
+            - name: RUN_ID
+              value: "__RUN_ID__"
+            - name: K6_NO_USAGE_REPORT
+              value: "true"
+            # __EXTRA_ENV__
+          resources:
+            requests:
+              cpu: "__CPU_REQUEST__"
+              memory: "__MEMORY_REQUEST__"
+            limits:
+              cpu: "__CPU_LIMIT__"
+              memory: "__MEMORY_LIMIT__"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: __CONFIGMAP__
+        - name: tmp
+          emptyDir: {}

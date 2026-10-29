@@ -22,6 +22,10 @@ spec:
       - name: mysql
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
         imagePullPolicy: {{ .Values.image.pullPolicy }}
+        {{- with .Values.args }}
+        args:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
         ports:
         - name: mysql
           containerPort: 3306
@@ -56,7 +60,7 @@ spec:
           timeoutSeconds: 30
           failureThreshold: 6
         resources:
-          {{- toYaml (.Values.mysql).resources | nindent 10 }}
+          {{- toYaml .Values.resources | nindent 10 }}
   volumeClaimTemplates:
   - metadata:
       name: data
