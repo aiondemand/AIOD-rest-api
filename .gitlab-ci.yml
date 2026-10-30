@@ -74,13 +74,19 @@ build:
         echo "kubeconfig authenticated as an unprivileged/unauthenticated user"; exit 1; }
   script: |
     set -e
-    # Nodes pull the API image from private Harbor. Recreate the pull secret
-    # each deploy so the name in image.pullSecret always exists in the namespace.
-    kubectl -n "$HELM_NAMESPACE" create secret docker-registry "$PULL_SECRET" \
-      --docker-server="$HARBOR_HOST" \
-      --docker-username="$HARBOR_RW_USER" \
-      --docker-password="$HARBOR_RW_PASSWORD" \
-      --dry-run=client -o yaml | kubectl apply -f -
+    # Nodes pull the API image from Harbor. Where Harbor credentials are set (stage, through the
+    # group variables), recreate the pull secret each deploy so the name in image.pullSecret
+    # always exists in the namespace. Without them (production), the nodes pull anonymously:
+    # the Harbor project is public.
+    PULL_ARGS=""
+    if [ -n "$HARBOR_RW_USER" ]; then
+      kubectl -n "$HELM_NAMESPACE" create secret docker-registry "$PULL_SECRET" \
+        --docker-server="$HARBOR_HOST" \
+        --docker-username="$HARBOR_RW_USER" \
+        --docker-password="$HARBOR_RW_PASSWORD" \
+        --dry-run=client -o yaml | kubectl apply -f -
+      PULL_ARGS="--set image.pullSecret=$PULL_SECRET"
+    fi
 
     # Only override the Keycloak URLs when AUTH_HOSTNAME is provided; passing
     # it empty would blank them rather than fall back to the chart defaults.
@@ -96,7 +102,7 @@ build:
       --wait --timeout 60m \
       --set image.repository="$IMAGE_REPO" \
       --set image.tag="$IMAGE_TAG" \
-      --set image.pullSecret="$PULL_SECRET" \
+      $PULL_ARGS \
       --set ingress.host="$API_INGRESS_HOST" \
       $AUTH_ARGS \
       --set-file files.configOverrideToml="helm/charts/api/files/$CONFIG_FILE" \
@@ -131,6 +137,8 @@ deploy-production:
   variables:
     KUBE_CONTEXT: "rancher-deployai-mc3a-prod-rke2"
     KUBE_CONTEXT_STRICT: "true"
+    # The group's Harbor variables are not available to production; main built this image.
+    IMAGE_REPO: "harbor.aiodp.ai/ncsr/${CI_PROJECT_NAME}"
     API_INGRESS_HOST: "api.aiodp.eu"
     # environment: url above should track this host
     CONFIG_FILE: "config.prod.toml"
