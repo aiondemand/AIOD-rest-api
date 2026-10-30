@@ -52,6 +52,8 @@ class AIoDEntryORM(AIoDEntryBase, table=True):  # type: ignore [call-arg]
     # date_modified is updated in the resource_router
     date_modified: datetime = Field(default_factory=lambda: datetime.now(UTC))
     date_created: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    # date_made_public is set once, when the status first becomes PUBLISHED
+    date_made_public: datetime | None = Field(default=None)
 
     permissions: list["Permission"] = Relationship(
         back_populates="aiod_entry",
@@ -91,6 +93,11 @@ class AIoDEntryRead(AIoDEntryBase):
         description="The datetime on which the metadata was first published on the AIoD platform, "
         "in UTC.",
         schema_extra={"example": "2022-01-01T15:15:00.000"},
+    )
+    date_made_public: datetime | None = Field(
+        description="The datetime on which the asset was made public (became PUBLISHED) on the "
+        "AIoD platform, in UTC. It is set once and never changes.",
+        schema_extra={"example": "2022-01-02T15:15:00.000"},
     )
 
     class Config:
