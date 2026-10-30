@@ -18,7 +18,7 @@ resources:
     cpu: "4"
     memory: 12Gi
   requests:
-    cpu: "2"
+    cpu: "1"
     memory: 12Gi
 
 # mysqld options. The buffer pool caches table data in memory. The default
