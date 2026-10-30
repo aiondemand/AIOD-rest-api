@@ -1,6 +1,7 @@
 stages:
   - build
   - deploy-stage
+  - deploy-production
 
 variables:
   CI_TOOLS_IMAGE: "harbor.aiodp.ai/cvm-public/ci-tools"
@@ -22,26 +23,20 @@ build:
   tags:
     - shared
 
-deploy-stage:
-  stage: deploy-stage
+# Shared by deploy-stage and deploy-production, which only set the variables.
+.deploy:
   image: "${CI_TOOLS_IMAGE}"
-  needs: ["build"]
-  environment:
-    name: stage
-    url: "https://api.stage.deployai.eu"
   variables:
     HELM_NAMESPACE: "ncsr"
     PULL_SECRET: "harbor-pull"
-    KUBE_CONTEXT: "rancher-deployai-mc3a-stage-rke2"
     RELEASE_API: "aiod-metadata-catalogue-api"
-    API_INGRESS_HOST: "api.stage.deployai.eu"
-    # environment: url below should track this host
   before_script:
     - |
       set -e
       # KUBECONFIG_B64 is a project-level variable (base64 of the kubeconfig).
       # KUBECONFIG_STAGE is inherited from the parent group and not editable
-      # here, so it is deliberately not used.
+      # here, so it is deliberately not used. Production uses its own value of
+      # KUBECONFIG_B64, scoped to the "production" environment.
       test -n "$KUBECONFIG_B64" || { echo "KUBECONFIG_B64 is not set"; exit 1; }
       umask 077
       printf '%s' "$KUBECONFIG_B64" | base64 -d > /tmp/kubeconfig.yaml
@@ -50,6 +45,8 @@ deploy-stage:
       if kubectl config get-contexts -o name | grep -qx "$KUBE_CONTEXT"; then
         kubectl config use-context "$KUBE_CONTEXT"
       else
+        # Production must never land on another cluster than the one named.
+        test "$KUBE_CONTEXT_STRICT" != "true" || { echo "context '$KUBE_CONTEXT' not found"; exit 1; }
         AUTO=$(kubectl config view -o jsonpath='{range .contexts[*]}{.name}{"\t"}{.context.cluster}{"\n"}{end}' \
           | while IFS="$(printf '\t')" read -r ctx cl; do
               srv=$(kubectl config view -o jsonpath="{.clusters[?(@.name==\"$cl\")].cluster.server}")
@@ -96,15 +93,47 @@ deploy-stage:
     fi
 
     helm upgrade --install -n "$HELM_NAMESPACE" "$RELEASE_API" ./helm/charts/api \
-      --wait --timeout 10m \
+      --wait --timeout 60m \
       --set image.repository="$IMAGE_REPO" \
       --set image.tag="$IMAGE_TAG" \
       --set image.pullSecret="$PULL_SECRET" \
       --set ingress.host="$API_INGRESS_HOST" \
       $AUTH_ARGS \
-      --set-file files.configOverrideToml=helm/charts/api/files/config.stage.toml \
+      --set-file files.configOverrideToml="helm/charts/api/files/$CONFIG_FILE" \
       --set-file files.versionsToml=src/versions.toml
-  only:
-    - main
   tags:
     - shared
+
+deploy-stage:
+  extends: .deploy
+  stage: deploy-stage
+  needs: ["build"]
+  environment:
+    name: stage
+    url: "https://api.stage.deployai.eu"
+  variables:
+    KUBE_CONTEXT: "rancher-deployai-mc3a-stage-rke2"
+    API_INGRESS_HOST: "api.stage.deployai.eu"
+    # environment: url above should track this host
+    CONFIG_FILE: "config.stage.toml"
+  only:
+    - main
+
+# Runs on a version tag (v2026.11.0) of a commit on main, and only when started by hand. It deploys
+# the image that main's pipeline built and stage ran for that commit; it builds nothing.
+deploy-production:
+  extends: .deploy
+  stage: deploy-production
+  needs: []
+  environment:
+    name: production
+    url: "https://api.aiodp.eu"
+  variables:
+    KUBE_CONTEXT: "rancher-deployai-mc3a-prod-rke2"
+    KUBE_CONTEXT_STRICT: "true"
+    API_INGRESS_HOST: "api.aiodp.eu"
+    # environment: url above should track this host
+    CONFIG_FILE: "config.prod.toml"
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+      when: manual

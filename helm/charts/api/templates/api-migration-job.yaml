@@ -33,6 +33,12 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           workingDir: /alembic
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aiod-metadata-catalogue-secrets
+                  key: MYSQL_ROOT_PASSWORD
           command:
             - sh
             - -c
