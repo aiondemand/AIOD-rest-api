@@ -502,6 +502,9 @@ class ResourceRouter(abc.ABC):
                         )
                         if user.is_connector:
                             resource.aiod_entry.status = EntryStatus.PUBLISHED
+                            resource.aiod_entry.date_made_public = datetime.datetime.now(
+                                datetime.UTC
+                            )
                         session.commit()
                         return {"identifier": resource.identifier}
                     except Exception as e:
@@ -761,6 +764,9 @@ class ResourceRouter(abc.ABC):
             else True,
             AIoDEntryORM.date_modified < resource_filters.date_modified_before
             if resource_filters.date_modified_before is not None
+            else True,
+            AIoDEntryORM.date_made_public >= resource_filters.date_made_public_after
+            if resource_filters.date_made_public_after is not None
             else True,
             AIoDEntryORM.status == EntryStatus.PUBLISHED,
         )
