@@ -134,6 +134,8 @@ deploy-production:
     API_INGRESS_HOST: "api.aiodp.eu"
     # environment: url above should track this host
     CONFIG_FILE: "config.prod.toml"
+    # Public Keycloak URL; must match openid_connect_url in config.prod.toml.
+    AUTH_HOSTNAME: "https://auth.aiodp.eu/"
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v/'
       when: manual
