@@ -1,14 +1,20 @@
 // End-of-test report.
 //
-// Printed to stdout: a readable summary, then two machine-readable lines that
-// the CI job extracts from the pod logs (the pod's filesystem is gone once it
-// has finished):
+// Printed to stdout: a readable summary, then machine-readable lines that the
+// CI job extracts from the pod logs (the pod's filesystem is gone once it has
+// finished):
 //   K6_SUMMARY_JSON <json>
 //   K6_JUNIT_B64 <base64 JUnit XML, one test case per threshold>
+//   K6_REPORT_B64 <base64 HTML report>, split over several lines; join them
+//                 in order before decoding
 
 import encoding from 'k6/encoding';
 import { BASE_URL, PROFILE, config } from './config.js';
 import { ENDPOINTS, TRACKING, timelineFor } from './profiles.js';
+import { renderReport } from './report.js';
+
+// Container runtimes split log lines longer than 16 KB.
+const REPORT_CHUNK = 8000;
 
 function metric(data, name) {
   return data.metrics[name] ? data.metrics[name].values : undefined;
@@ -82,6 +88,25 @@ function junit(results) {
   ].join('\n');
 }
 
+// [{group, check, passes, fails}] for every check, by journey (group).
+function checkResults(group, out) {
+  const name = group.path.replace(/^::/, '').split('::').join(' / ');
+  for (const c of group.checks || []) out.push({ group: name, check: c.name, passes: c.passes, fails: c.fails });
+  for (const g of group.groups || []) checkResults(g, out);
+  return out;
+}
+
+// What setup() collected (see data.js), without the asset pools themselves.
+function setupSummary(setupData) {
+  if (!setupData || !setupData.types) return undefined;
+  const types = {};
+  for (const type of Object.keys(setupData.types)) {
+    const info = setupData.types[type];
+    types[type] = { total: info.total, pool: info.pool.length, platforms: info.platforms };
+  }
+  return { types, unopenable: setupData.unopenable || [], terms: (setupData.terms || []).length };
+}
+
 function compact(data, results) {
   const metrics = {};
   for (const name of Object.keys(data.metrics)) {
@@ -97,8 +122,19 @@ function compact(data, results) {
     testRunDurationMs: data.state ? data.state.testRunDurationMs : undefined,
     passed: results.every((r) => r.ok),
     thresholds: results,
+    endpoints: ENDPOINTS,
+    stages: timelineFor(PROFILE, config),
+    checks: data.root_group ? checkResults(data.root_group, []) : undefined,
+    setup: setupSummary(data.setup_data),
     metrics,
   };
+}
+
+function reportLines(html) {
+  const b64 = encoding.b64encode(html);
+  const lines = [];
+  for (let i = 0; i < b64.length; i += REPORT_CHUNK) lines.push(`K6_REPORT_B64 ${b64.slice(i, i + REPORT_CHUNK)}`);
+  return lines.join('\n');
 }
 
 export function buildSummary(data) {
@@ -128,12 +164,15 @@ export function buildSummary(data) {
 
   const report = compact(data, results);
   const xml = junit(results);
+  const html = renderReport(report);
   const output = {
-    stdout: `${lines.join('\n')}\nK6_SUMMARY_JSON ${JSON.stringify(report)}\nK6_JUNIT_B64 ${encoding.b64encode(xml)}\n`,
+    stdout: `${lines.join('\n')}\nK6_SUMMARY_JSON ${JSON.stringify(report)}\nK6_JUNIT_B64 ${encoding.b64encode(xml)}\n` +
+      `${reportLines(html)}\n`,
   };
   if (config.summaryDir) {
     output[`${config.summaryDir}/summary.json`] = JSON.stringify(report, null, 2);
     output[`${config.summaryDir}/junit.xml`] = xml;
+    output[`${config.summaryDir}/report.html`] = html;
   }
   return output;
 }

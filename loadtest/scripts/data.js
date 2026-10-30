@@ -26,6 +26,27 @@ function countsPerPlatform(type) {
   return json(res) || {};
 }
 
+// Whether GET /platforms/{platform}/{type}/{id} accepts the platform, probed
+// once per platform. The API checks a hard-coded list of platforms
+// (PlatformName) there, not the platform table, so some registered platforms
+// (e.g. robotics4eu, aida_cms) are rejected with 400.
+const openable = {};
+function canOpen(type, entry) {
+  const platform = entry[1];
+  if (!(platform in openable)) {
+    const res = get(
+      '/platforms/{platform}/{type}/{id}',
+      `/platforms/${encodeURIComponent(platform)}/${type}/${encodeURIComponent(entry[2])}`,
+      { ep: 'detail', type, phase: 'setup' },
+    );
+    openable[platform] = res.status !== 400;
+    if (!openable[platform]) {
+      console.warn(`setup: the API cannot open '${platform}' assets by platform id (400); leaving them out of the pool`);
+    }
+  }
+  return openable[platform];
+}
+
 function harvestType(type, names) {
   const platforms = countsPerPlatform(type);
   if (platforms === null) return null;
@@ -52,16 +73,20 @@ function harvestType(type, names) {
       continue;
     }
     for (const item of items) {
-      const platform = item.platform || 'aiod';
-      const platformId = item.platform_resource_identifier || item.identifier;
-      // An encoded '/' is decoded again by the server and breaks routing.
-      if (String(platformId).includes('/') || seen.has(item.identifier)) continue;
-      seen.add(item.identifier);
-      pool.push([item.identifier, platform, String(platformId)]);
       if (item.name) names.push(item.name);
+      // Assets without a platform (some publications) cannot be opened by
+      // platform id. Never substitute the identifier: even on the aiod
+      // platform the platform id usually differs (e.g. '957_aiod_wp').
+      if (!item.platform || !item.platform_resource_identifier) continue;
+      const platformId = String(item.platform_resource_identifier);
+      // An encoded '/' is decoded again by the server and breaks routing.
+      if (platformId.includes('/') || seen.has(item.identifier)) continue;
+      seen.add(item.identifier);
+      pool.push([item.identifier, item.platform, platformId]);
     }
   }
-  return pool.length ? { total, platforms, pool } : null;
+  // A type whose pool is empty is still listed and searched, just not opened.
+  return { total, platforms, pool: pool.filter((entry) => canOpen(type, entry)) };
 }
 
 function searchTerms(names) {
@@ -92,7 +117,12 @@ export function harvest() {
     throw new Error('setup: no assets could be collected; is BASE_URL correct and the API healthy?');
   }
 
-  const data = { types, platforms: platformNames(), terms: searchTerms(names) };
+  const data = {
+    types,
+    platforms: platformNames(),
+    terms: searchTerms(names),
+    unopenable: Object.keys(openable).filter((p) => !openable[p]),
+  };
   const summary = Object.keys(types)
     .map((t) => `${t}=${types[t].pool.length}/${types[t].total}`)
     .join(' ');

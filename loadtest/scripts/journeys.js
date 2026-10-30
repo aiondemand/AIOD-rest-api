@@ -31,6 +31,7 @@ function listPage(type, offset, limit, extraParams) {
 }
 
 function openAsset(type, entry) {
+  if (!entry) return; // the type's pool is empty (see data.js)
   const [identifier, platform, platformId] = entry;
   return get(
     '/platforms/{platform}/{type}/{id}',
@@ -53,11 +54,11 @@ function search(type, params, ep) {
 }
 
 // Pool entry for a search hit. Elasticsearch documents carry no
-// platform_resource_identifier, so non-AIoD hits are looked up in the pool.
+// platform_resource_identifier, and it cannot be derived from the identifier
+// (not even on the aiod platform), so hits are looked up in the pool.
 const poolIndexes = {};
 function entryForHit(data, type, hit) {
   if (!hit || !hit.identifier) return null;
-  if (!hit.platform || hit.platform === 'aiod') return [hit.identifier, 'aiod', hit.identifier];
   if (!poolIndexes[type]) {
     poolIndexes[type] = {};
     for (const entry of data.types[type].pool) poolIndexes[type][entry[0]] = entry;

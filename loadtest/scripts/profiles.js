@@ -118,7 +118,10 @@ function scenarioFor(profile, cfg) {
 export const TRACKING = ['max>=0', 'rate>=0', 'count>=0'];
 
 function tracking(profile, cfg) {
-  const thresholds = {};
+  const thresholds = {
+    'http_req_duration{phase:test}': ['max>=0'],
+    'checks{phase:test}': ['rate>=0'],
+  };
   for (const ep of ENDPOINTS) {
     thresholds[`http_req_duration{phase:test,ep:${ep}}`] = ['max>=0'];
     thresholds[`http_req_failed{phase:test,ep:${ep}}`] = ['rate>=0'];

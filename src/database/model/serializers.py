@@ -5,6 +5,7 @@ from typing import Any, TypeVar, Generic, Dict, List, Type, TYPE_CHECKING
 from fastapi import HTTPException
 from pydantic.utils import GetterDict
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import object_session
 from sqlmodel import SQLModel, Session, select
 from starlette.status import HTTP_404_NOT_FOUND
 
@@ -348,6 +349,13 @@ def create_getter_dict(attribute_serializers: Dict[str, Serializer], version: "V
         if hasattr(item, "date_deleted") and item.date_deleted:
             return True
         if isinstance(item, AIResourceORM):
+            # Reuse the session the item was loaded in: serialization happens while the
+            # request's session holds a connection, and opening a second session per item
+            # deadlocks the connection pool under concurrent requests.
+            session = object_session(item)
+            if session is not None:
+                clazz_, resource = get_asset_by_identifier(item.identifier, session)
+                return resource.date_deleted is not None
             with DbSession() as session:
                 clazz_, resource = get_asset_by_identifier(item.identifier, session)
                 return resource.date_deleted is not None

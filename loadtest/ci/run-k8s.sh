@@ -10,7 +10,7 @@
 #   LOADTEST_RUN_ID         unique id of the run (default: CI_PIPELINE_ID or a timestamp)
 #   LOADTEST_K6_IMAGE       default: grafana/k6:2.3.0
 #   LOADTEST_PULL_SECRET    imagePullSecret for the k6 image, if it comes from a private registry
-#   LOADTEST_RESULTS_DIR    where k6.log, summary.json and junit.xml go (default: loadtest-results)
+#   LOADTEST_RESULTS_DIR    where k6.log, summary.json, junit.xml and report.html go (default: loadtest-results)
 #   LOADTEST_DEADLINE_SECONDS, LOADTEST_CPU_REQUEST, LOADTEST_CPU_LIMIT,
 #   LOADTEST_MEMORY_REQUEST, LOADTEST_MEMORY_LIMIT
 #   LOADTEST_ENV_<NAME>=<value>   passed to k6 as <NAME>=<value>, e.g.
@@ -139,8 +139,9 @@ if [ -z "$pod" ]; then
   exit 1
 fi
 
-# Live output. The stream may be cut on long runs; the full log is fetched below.
-kubectl -n "$NAMESPACE" logs -f "$pod" || true
+# Live output, without the machine-readable K6_* lines. The stream may be cut
+# on long runs; the full log is fetched below.
+kubectl -n "$NAMESPACE" logs -f "$pod" | grep --line-buffered -v '^K6_' || true
 
 give_up_at=$(( $(date +%s) + DEADLINE_SECONDS + 600 ))
 while true; do
@@ -158,8 +159,10 @@ done
 kubectl -n "$NAMESPACE" logs "$pod" > "$RESULTS_DIR/k6.log" 2>&1 || true
 grep '^K6_SUMMARY_JSON ' "$RESULTS_DIR/k6.log" | sed 's/^K6_SUMMARY_JSON //' > "$RESULTS_DIR/summary.json" || true
 grep '^K6_JUNIT_B64 ' "$RESULTS_DIR/k6.log" | sed 's/^K6_JUNIT_B64 //' | base64 -d > "$RESULTS_DIR/junit.xml" 2>/dev/null || true
+grep '^K6_REPORT_B64 ' "$RESULTS_DIR/k6.log" | sed 's/^K6_REPORT_B64 //' | tr -d '\n' | base64 -d > "$RESULTS_DIR/report.html" 2>/dev/null || true
 [ -s "$RESULTS_DIR/summary.json" ] || rm -f "$RESULTS_DIR/summary.json"
 [ -s "$RESULTS_DIR/junit.xml" ] || rm -f "$RESULTS_DIR/junit.xml"
+[ -s "$RESULTS_DIR/report.html" ] || rm -f "$RESULTS_DIR/report.html"
 
 exit_code="$(kubectl -n "$NAMESPACE" get pod "$pod" \
   -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}' 2>/dev/null || true)"

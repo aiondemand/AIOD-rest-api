@@ -49,7 +49,11 @@ which returns the same asset as `GET /{type}/{id}` through the same code.
 `GET /{type}/{id}` (like `/assets/{id}`, `/content`, `/image` and the parent
 endpoints) writes a row to `asset_access_log` on every request; the platform
 lookup does not, so the test writes nothing to the database. Detail views are
-therefore measured without the cost of that insert.
+therefore measured without the cost of that insert. Assets that cannot be
+opened this way are left out of the pool: those without a platform (some
+publications), and those of platforms the lookup rejects with 400 because they
+are missing from the API's hard-coded `PlatformName` list (e.g. `robotics4eu`,
+`aida_cms`). Setup logs a warning for each such platform.
 
 Before the test starts, `setup()` collects real assets from pages spread
 over each type's list, plus search terms from their names. This takes about
@@ -102,7 +106,19 @@ The script puts `scripts/` in a ConfigMap, starts the Job from
 - `k6.log`: the full output;
 - `summary.json`: metrics and threshold results;
 - `junit.xml`: one test case per threshold, shown by GitLab as a test report;
+- `report.html`: a self-contained page with the verdict, thresholds,
+  per-endpoint latency, checks per journey and the test data used; open it in
+  a browser (in GitLab: the job's artifacts, *Browse*);
 - `job.yaml`: the Job as it was applied.
+
+To render a report from an existing `summary.json` (older runs lack the
+checks and test-data sections):
+
+```bash
+node -e "import('./loadtest/scripts/report.js').then((r) => process.stdout.write(
+  r.renderReport(JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')))))" \
+  loadtest-results/summary.json > loadtest-results/report.html
+```
 
 It exits with k6's status: `0` when all thresholds passed, `99` when one
 failed. The ConfigMap is deleted afterwards; the Job and its pod are kept for
@@ -143,7 +159,7 @@ tests from overlapping. See the comment at the top of the file to include it.
 | `STRESS_BASE_RATE`, `STRESS_SPIKE_RATE` | 10, 50 | Sessions started per minute |
 | `STRESS_BASELINE`, `STRESS_SPIKE_RAMP`, `STRESS_HOLD`, `STRESS_RECOVERY` | `3m`, `30s`, `10m`, `10m` | |
 | `STRESS_PREALLOCATED_VUS`, `STRESS_MAX_VUS` | 50, 1000 | |
-| `SUMMARY_DIR` | empty | Also write `summary.json` and `junit.xml` to this directory |
+| `SUMMARY_DIR` | empty | Also write `summary.json`, `junit.xml` and `report.html` to this directory |
 
 ## Before running against a shared environment
 

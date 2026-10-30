@@ -10,10 +10,12 @@ persistence:
   size: 50Gi
   storageClass: ""
 # Memory request equals the limit, so the node reserves all of it and MySQL is
-# never the pod evicted or OOM-killed first.
+# never the pod evicted or OOM-killed first. The CPU limit is above the request:
+# MySQL can use up to 4 cores when its node has them idle, without the
+# scheduler having to reserve them (a 2-core limit throttled it at 20 users).
 resources:
   limits:
-    cpu: "2"
+    cpu: "4"
     memory: 6Gi
   requests:
     cpu: "1"
