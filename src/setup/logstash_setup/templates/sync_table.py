@@ -8,7 +8,7 @@ input {
     jdbc_user => "{{db_user}}"
     jdbc_password => "{{db_pass}}"
     use_column_value => true
-    tracking_column => "date_modified"
+    tracking_column => "date_synced"
     tracking_column_type => "timestamp"
     schedule => "*/5 * * * * *"
     statement_filepath => "/usr/share/logstash/sql/sync_{{entity}}.sql"
@@ -53,7 +53,7 @@ filter {
   }
   
   mutate {
-    remove_field => ["@version", "@timestamp"]
+    remove_field => ["@version", "@timestamp", "date_synced"]
   }
 }
 output {

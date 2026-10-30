@@ -5,7 +5,7 @@ import json
 import logging
 import pathlib
 import sys
-from datetime import datetime
+from datetime import datetime, UTC
 from typing import Optional
 
 from sqlmodel import select, Session
@@ -170,6 +170,7 @@ def _create_or_fetch_related_objects(session: Session, item: ResourceWithRelatio
 def publish_resource(session: Session, item: AIoDConcept):
     if hasattr(item, "aiod_entry"):
         item.aiod_entry.status = EntryStatus.PUBLISHED
+        item.aiod_entry.date_made_public = datetime.now(UTC)
     session.add(item)
     session.commit()
     return item
