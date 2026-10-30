@@ -2,6 +2,7 @@
 Enabling access to database sessions.
 """
 
+import os
 from contextlib import contextmanager
 
 from sqlalchemy.engine import Engine
@@ -28,7 +29,8 @@ class EngineSingleton:
 
 def db_url(including_db=True):
     username = DB_CONFIG.get("name", "root")
-    password = DB_CONFIG.get("password", "ok")
+    # The environment (e.g. a Kubernetes Secret) takes precedence: no password in config files.
+    password = os.getenv("MYSQL_ROOT_PASSWORD") or DB_CONFIG.get("password", "ok")
     host = DB_CONFIG.get("host", "demodb")
     port = DB_CONFIG.get("port", 3306)
     database = DB_CONFIG.get("database", "aiod")

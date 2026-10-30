@@ -18,6 +18,9 @@ spec:
         app: aiod-metadata-catalogue-mysql
         app.kubernetes.io/component: mysql
     spec:
+      # Time to flush the buffer pool on shutdown; when it runs out, MySQL is
+      # killed and has to run crash recovery on the next start.
+      terminationGracePeriodSeconds: 120
       containers:
       - name: mysql
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -48,7 +51,9 @@ spec:
           initialDelaySeconds: 60
           periodSeconds: 10
           timeoutSeconds: 30
-          failureThreshold: 6
+          # Restart only after 5 minutes without answering: a busy MySQL (e.g. a
+          # migration copying a large table) can miss pings without being stuck.
+          failureThreshold: 30
         readinessProbe:
           exec:
             command:

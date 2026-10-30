@@ -16,16 +16,20 @@ persistence:
 resources:
   limits:
     cpu: "4"
-    memory: 6Gi
+    memory: 12Gi
   requests:
-    cpu: "1"
-    memory: 6Gi
+    cpu: "2"
+    memory: 12Gi
 
-# mysqld options. The buffer pool caches table data in memory: about two thirds
-# of the memory limit, leaving room for per-connection buffers. The default
-# (128M) is far smaller than the catalogue's ~6.4 GB of data.
+# mysqld options. The buffer pool caches table data in memory. The default
+# (128M) is far smaller than the catalogue's ~6.4 GB of data. It is half the
+# memory limit: the rest is for per-connection buffers and for migrations that
+# copy a whole table (ALTER TABLE on the 4 GB distribution_dataset got MySQL
+# killed with 4G of 6Gi). The redo log default (100M) stalled MySQL during that
+# copy; 4G lets it write a large table without waiting.
 args:
-  - --innodb-buffer-pool-size=4G
+  - --innodb-buffer-pool-size=6G
+  - --innodb-redo-log-capacity=4G
   - --max-connections=200
   - --slow-query-log=ON
   - --long-query-time=1
