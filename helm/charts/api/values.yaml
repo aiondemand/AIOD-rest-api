@@ -43,6 +43,17 @@ resources:
   limits:
     cpu: "1"
     memory: 1Gi
+# Alembic migrations, run as a pre-upgrade hook (templates/api-migration-job.yaml).
+migrations:
+  enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
 nodeSelector: {}
 tolerations: []
 affinity: {}

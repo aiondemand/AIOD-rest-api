@@ -19,6 +19,10 @@ RUN pip install .
 # This can be overwritten by a live volume, to support live code changes
 COPY ./src /app
 
+# Schema migrations, run before each deploy by helm/charts/api/templates/api-migration-job.yaml
+RUN pip install alembic==1.16.5
+COPY ./alembic /alembic
+
 # Create a non-root user for security
 RUN groupadd -r apprunner && \
    useradd -mg apprunner apprunner \
