@@ -74,12 +74,12 @@ build:
         echo "kubeconfig authenticated as an unprivileged/unauthenticated user"; exit 1; }
   script: |
     set -e
-    # Nodes pull the API image from Harbor. Where Harbor credentials are set (stage, through the
-    # group variables), recreate the pull secret each deploy so the name in image.pullSecret
-    # always exists in the namespace. Without them (production), the nodes pull anonymously:
-    # the Harbor project is public.
+    # Nodes pull the API image from Harbor. Where the Harbor credentials are set (stage, through
+    # the group variables), recreate the pull secret each deploy so the name in image.pullSecret
+    # always exists in the namespace. Production gets only some of those variables, so it pulls
+    # anonymously instead: the Harbor project is public.
     PULL_ARGS=""
-    if [ -n "$HARBOR_RW_USER" ]; then
+    if [ -n "$HARBOR_HOST" ] && [ -n "$HARBOR_RW_USER" ] && [ -n "$HARBOR_RW_PASSWORD" ]; then
       kubectl -n "$HELM_NAMESPACE" create secret docker-registry "$PULL_SECRET" \
         --docker-server="$HARBOR_HOST" \
         --docker-username="$HARBOR_RW_USER" \
@@ -125,12 +125,12 @@ deploy-stage:
   only:
     - main
 
-# Runs on a version tag (v2026.11.0) of a commit on main, and only when started by hand. It deploys
-# the image that main's pipeline built and stage ran for that commit; it builds nothing.
+# A button in each main pipeline, available once deploy-stage has succeeded. It deploys the image
+# that this pipeline built and stage is running; it builds nothing.
 deploy-production:
   extends: .deploy
   stage: deploy-production
-  needs: []
+  needs: ["deploy-stage"]
   environment:
     name: production
     url: "https://api.aiodp.eu"
@@ -145,5 +145,7 @@ deploy-production:
     # Public Keycloak URL; must match openid_connect_url in config.prod.toml.
     AUTH_HOSTNAME: "https://auth.aiodp.eu/"
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v/'
+    - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
+      # Not pressing the button leaves the pipeline green instead of "blocked".
+      allow_failure: true
