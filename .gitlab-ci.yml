@@ -29,6 +29,8 @@ build:
   variables:
     HELM_NAMESPACE: "ncsr"
     PULL_SECRET: "harbor-pull"
+    # Set to "false" by deploy-production; see the pull secret step in the script.
+    CREATE_PULL_SECRET: "true"
     RELEASE_API: "aiod-metadata-catalogue-api"
   before_script:
     - |
@@ -74,12 +76,13 @@ build:
         echo "kubeconfig authenticated as an unprivileged/unauthenticated user"; exit 1; }
   script: |
     set -e
-    # Nodes pull the API image from Harbor. Where the Harbor credentials are set (stage, through
-    # the group variables), recreate the pull secret each deploy so the name in image.pullSecret
-    # always exists in the namespace. Production gets only some of those variables, so it pulls
-    # anonymously instead: the Harbor project is public.
+    # Nodes pull the API image from Harbor. Stage recreates the pull secret from the group's
+    # Harbor robot each deploy, so the name in image.pullSecret always exists in the namespace.
+    # Production also sees those group variables, but that robot can push, so production never
+    # stores it: CREATE_PULL_SECRET is "false" there and nodes pull anonymously from the public
+    # Harbor project. A pull secret left over from an earlier deploy is not removed here.
     PULL_ARGS=""
-    if [ -n "$HARBOR_HOST" ] && [ -n "$HARBOR_RW_USER" ] && [ -n "$HARBOR_RW_PASSWORD" ]; then
+    if [ "$CREATE_PULL_SECRET" = "true" ] && [ -n "$HARBOR_HOST" ] && [ -n "$HARBOR_RW_USER" ] && [ -n "$HARBOR_RW_PASSWORD" ]; then
       kubectl -n "$HELM_NAMESPACE" create secret docker-registry "$PULL_SECRET" \
         --docker-server="$HARBOR_HOST" \
         --docker-username="$HARBOR_RW_USER" \
@@ -137,7 +140,9 @@ deploy-production:
   variables:
     KUBE_CONTEXT: "rancher-deployai-mc3a-prod-rke2"
     KUBE_CONTEXT_STRICT: "true"
-    # The group's Harbor variables are not available to production; main built this image.
+    # Never put the group's push-capable Harbor robot into production.
+    CREATE_PULL_SECRET: "false"
+    # Pull from the ncsr project that main pushed to.
     IMAGE_REPO: "harbor.aiodp.ai/ncsr/${CI_PROJECT_NAME}"
     API_INGRESS_HOST: "api.aiodp.eu"
     # environment: url above should track this host
