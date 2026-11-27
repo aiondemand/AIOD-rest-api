@@ -1,3 +1,4 @@
+import datetime
 import enum
 from routers.resource_routers import versioned_routers
 
@@ -256,6 +257,7 @@ def _review_resource(
 
         if review.decision == Decision.ACCEPTED:
             new_status = EntryStatus.PUBLISHED
+            aiod_entry.date_made_public = datetime.datetime.now(datetime.UTC)
         else:
             new_status = EntryStatus.DRAFT
         aiod_entry.status = new_status

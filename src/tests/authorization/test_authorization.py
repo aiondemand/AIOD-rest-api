@@ -1,3 +1,4 @@
+from datetime import datetime, UTC
 from http import HTTPStatus
 from typing import Callable
 from unittest.mock import Mock
@@ -14,7 +15,7 @@ from database.authorization import (
     set_permission,
     Permission,
 )
-from database.model.concept.aiod_entry import EntryStatus
+from database.model.concept.aiod_entry import AIoDEntryORM, EntryStatus
 from database.review import Decision, ReviewCreate
 from database.session import DbSession
 from database.model.knowledge_asset.publication import Publication
@@ -524,6 +525,34 @@ def test_only_reviewer_can_approve_submission(publication, client):
     response = client.get(f"/publications/{identifier}")
     assert response.status_code == HTTPStatus.OK, response.json()
     assert response.json()["aiod_entry"]["status"] == EntryStatus.PUBLISHED
+
+
+def test_approval_sets_date_made_public(publication, client):
+    publication.aiod_entry = AIoDEntryORM(date_modified=datetime(2020, 1, 1, tzinfo=UTC))
+    identifier = register_asset(publication, owner=ALICE, status=EntryStatus.SUBMITTED)
+    _register_user_in_db(REVIEWER)
+
+    before = datetime.now(UTC)
+    with logged_in_user(REVIEWER):
+        response = client.post(
+            "/reviews",
+            content=str(
+                ReviewCreate(decision=Decision.ACCEPTED, submission_identifier=1, comment="").json()
+            ),
+            headers={"Authorization": "Fake token"},
+        )
+        assert response.status_code == HTTPStatus.OK, response.json()
+
+    response = client.get(f"/publications/{identifier}")
+    assert response.status_code == HTTPStatus.OK, response.json()
+    date_made_public = datetime.fromisoformat(response.json()["aiod_entry"]["date_made_public"])
+    assert before < date_made_public.replace(tzinfo=UTC)
+
+    today = before.strftime("%Y-%m-%d")
+    response = client.get("/publications", params={"date_modified_after": today})
+    assert response.json() == [], "The approval does not change date_modified."
+    response = client.get("/publications", params={"date_made_public_after": today})
+    assert [p["identifier"] for p in response.json()] == [identifier]
 
 
 def test_reviewer_can_reject_submission(publication, client):

@@ -8,11 +8,17 @@ input {
     jdbc_user => "{{db_user}}"
     jdbc_password => "{{db_pass}}"
     use_column_value => true
-    tracking_column => "date_modified"
+    tracking_column => "date_synced"
     tracking_column_type => "timestamp"
-    schedule => "*/5 * * * * *"
+    schedule => "{{sync_schedule}}"
     statement_filepath => "/usr/share/logstash/sql/sync_{{entity}}.sql"
     type => "{{entity}}"
+    # Sequel keeps connections open for ~25 days by default (wait_timeout 2147483). Two hours
+    # outlasts the hourly schedule, so the connection is reused; with longer schedules MySQL
+    # closes it in between, and the next run reconnects after logging one disconnect error.
+    sequel_opts => { "timeout" => 7200 }
+    jdbc_validate_connection => true
+    jdbc_validation_timeout => 600
     # Add these for better handling
     jdbc_paging_enabled => true
     jdbc_page_size => 1000
@@ -28,9 +34,12 @@ input {
     use_column_value => true
     tracking_column => "date_deleted"
     tracking_column_type => "timestamp"
-    schedule => "*/5 * * * * *"
+    schedule => "{{rm_schedule}}"
     statement_filepath => "/usr/share/logstash/sql/rm_{{entity}}.sql"
     type => "rm_{{entity}}"
+    sequel_opts => { "timeout" => 7200 }
+    jdbc_validate_connection => true
+    jdbc_validation_timeout => 600
     # Add these for better handling
     jdbc_paging_enabled => true
     jdbc_page_size => 1000
@@ -53,7 +62,7 @@ filter {
   }
   
   mutate {
-    remove_field => ["@version", "@timestamp"]
+    remove_field => ["@version", "@timestamp", "date_synced"]
   }
 }
 output {

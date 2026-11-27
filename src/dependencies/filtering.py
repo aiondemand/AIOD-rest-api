@@ -21,6 +21,12 @@ class ResourceFilters(BaseModel):
             default=None,
         )
     )
+    date_made_public_after: datetime.date | None = Field(
+        Query(
+            description="Get only resources made public after this date (yyyy-mm-dd, inclusive).",
+            default=None,
+        )
+    )
 
 
 ResourceFiltersParams = Annotated[ResourceFilters, Depends(ResourceFilters)]

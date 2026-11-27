@@ -1,12 +1,32 @@
+from contextlib import contextmanager
 from http import HTTPStatus
+from typing import Iterator
 
 from fastapi.encoders import jsonable_encoder
+from sqlalchemy.engine import Engine
+from sqlalchemy.pool import QueuePool
+from sqlmodel import create_engine
 from starlette.testclient import TestClient
 
 from database.model.agent.organisation import Organisation
 from database.model.agent.person import Person
-from database.session import DbSession
+from database.session import DbSession, EngineSingleton
 from tests.testutils.users import register_asset, ALICE, logged_in_user
+
+
+@contextmanager
+def single_connection_pool(engine: Engine) -> Iterator[None]:
+    """Serve requests from a pool of one connection, so that a request which needs a second
+    connection while holding the first fails within a second instead of succeeding."""
+    limited = create_engine(
+        engine.url, poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=1
+    )
+    EngineSingleton().patch(limited)
+    try:
+        yield
+    finally:
+        EngineSingleton().patch(engine)
+        limited.dispose()
 
 
 def test_happy_path(
@@ -65,6 +85,33 @@ def test_deleted_resource_not_shown_in_indirect_relationship(
         response = client.get(f"/publications/{pub1_id}")
         assert response.status_code == HTTPStatus.OK
         assert pub2_id not in response.json()["relevant_to"], "Related resources should ignore soft-deleted assets"
+
+
+def test_related_resources_serialized_with_one_connection(
+        client: TestClient,
+        engine: Engine,
+        publication_factory,
+):
+    """Checking whether related assets were deleted must reuse the request's connection:
+    needing a second one per request deadlocks the pool under concurrent requests."""
+    pub1_id = register_asset(publication_factory(), owner=ALICE)
+    with logged_in_user(ALICE):
+        pub2 = publication_factory()
+        response = client.post(
+            f"/publications",
+            json=jsonable_encoder(pub2.dict() | {"relevant_resource": [pub1_id]}),
+            headers={"Authorization": "fake token"}
+        )
+        assert response.status_code == HTTPStatus.OK
+        pub2_id = response.json()["identifier"]
+
+    with single_connection_pool(engine):
+        response = client.get(f"/publications/{pub1_id}")
+        assert response.status_code == HTTPStatus.OK, response.json()
+        assert pub2_id in response.json()["relevant_to"]
+
+        response = client.get("/publications")
+        assert response.status_code == HTTPStatus.OK, response.json()
 
 
 def test_deleted_resource_not_shown_in_direct_relationship(
