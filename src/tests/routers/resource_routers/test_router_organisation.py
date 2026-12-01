@@ -9,7 +9,7 @@ from database.model.agent.organisation import Organisation, Turnover,NumberOfEmp
 from database.session import DbSession
 
 import pytest
-from tests.testutils.users import register_asset, logged_in_user
+from tests.testutils.users import register_asset, logged_in_user, bypass_reviewer_publish_everything
 import io
 from routers.resource_routers.organisation_router import ALLOWED_IMAGE_TYPES
 from http import HTTPStatus
@@ -104,12 +104,14 @@ def test_happy_path(
     body["type"] = "Association"
     response = client.put(f"organisations/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
+    bypass_reviewer_publish_everything()  # The PUT set the organisation back to draft
     response = client.get(f"organisations/{identifier}?get_image=false")
     assert response.json()["type"] == "association"
 
     body["number_of_employees"] = "<50"
     response = client.put(f"organisations/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
+    bypass_reviewer_publish_everything()  # The PUT set the organisation back to draft
     response = client.get(f"organisations/{identifier}")
     assert response.json()["number_of_employees"] == "<50"
 
@@ -266,6 +268,7 @@ def test_organisation_get_with_and_without_image(client: TestClient, organisatio
         )
 
     assert response.status_code == HTTPStatus.OK, response.json()
+    bypass_reviewer_publish_everything()  # Adding an image set the organisation back to draft
 
     response = client.get(f"/organisations/{identifier}?get_image={str(get_image).lower()}")
     assert response.status_code == HTTPStatus.OK

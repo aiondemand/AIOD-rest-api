@@ -29,6 +29,8 @@ class DistributionBase(AIoDConceptBase):
         schema_extra={"example": "2010-2020 Example Company. All rights reserved."},
     )
     content_url: str | None = Field(
+        description="The http(s) url of the content. It is provided by the owner of the asset and "
+        "points to a location outside of AIoD, which AIoD does not control.",
         max_length=LONG,
         schema_extra={"example": "https://www.example.com/dataset/file.csv"},
     )

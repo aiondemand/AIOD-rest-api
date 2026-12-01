@@ -22,7 +22,7 @@ from database.model.dataset.dataset import Dataset
 from database.model.knowledge_asset.publication import Publication
 from database.model.news.news import News
 from database.session import DbSession
-from tests.testutils.users import logged_in_user
+from tests.testutils.users import logged_in_user, bypass_reviewer_publish_everything
 
 
 def test_happy_path(
@@ -130,6 +130,7 @@ def test_happy_path(
     with logged_in_user():
         response = client.put(f"/datasets/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
+    bypass_reviewer_publish_everything()  # The PUT set the dataset back to draft
 
     response = client.get(f"/datasets/{identifier}")
     response_json = response.json()
@@ -310,6 +311,7 @@ def test_update_aiod_entry(
     put_body = {"name": "news", "aiod_entry": {"editor": [person.identifier]}}
     response = client.put(f"/news/{identifier}", json=put_body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
+    bypass_reviewer_publish_everything()  # The PUT set the news back to draft
 
     response = client.get(f"/news/{identifier}")
     resource_json = response.json()
@@ -338,21 +340,24 @@ def assert_distributions(client: TestClient, identifier: str, *content_urls: str
 
 
 def test_update_distribution(client: TestClient, mocked_privileged_token: Mock, auto_publish: None):
-    body = {"name": "dataset", "distribution": [{"content_url": "url"}]}
+    url, url2, url3 = (f"https://www.example.com/{name}" for name in ("url", "url2", "test"))
+    body = {"name": "dataset", "distribution": [{"content_url": url}]}
     response = client.post("/datasets", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
     identifier = response.json()['identifier']
-    assert_distributions(client, identifier, "url")
+    assert_distributions(client, identifier, url)
 
-    body = {"name": "dataset", "distribution": [{"content_url": "url2"}, {"content_url": "test"}]}
+    body = {"name": "dataset", "distribution": [{"content_url": url2}, {"content_url": url3}]}
     response = client.put(f"/datasets/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
-    assert_distributions(client, identifier, "url2", "test")
+    bypass_reviewer_publish_everything()  # The PUT set the dataset back to draft
+    assert_distributions(client, identifier, url2, url3)
 
-    body = {"name": "dataset", "distribution": [{"content_url": "url"}]}
+    body = {"name": "dataset", "distribution": [{"content_url": url}]}
     response = client.put(f"/datasets/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
-    assert_distributions(client, identifier, "url")
+    bypass_reviewer_publish_everything()
+    assert_distributions(client, identifier, url)
 
 
 def assert_relations(

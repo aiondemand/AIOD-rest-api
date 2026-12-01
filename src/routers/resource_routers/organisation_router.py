@@ -1,6 +1,6 @@
 from database.model.agent.organisation import Organisation, organisation_versions
 from dependencies.sorting import SortingParams
-from routers.resource_router import ResourceRouter
+from routers.resource_router import ResourceRouter, unpublish_if_edited_by_user
 from fastapi import UploadFile, File, HTTPException, Query, status, APIRouter, Depends
 from http import HTTPStatus
 from sqlmodel import select, Session
@@ -89,7 +89,8 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
     Add image endpoints to a resource.
 
     Currently supports POST, PUT, GET, DELETE (image blob, ex. logo).
-    There is no review process for the image at the moment.
+    Adding or replacing an image of a published asset sets the asset back to draft, so the new
+    image is reviewed like any other edit.
     """
 
     def _get_resource(session: Session, identifier: str) -> Organisation:
@@ -152,6 +153,7 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
 
             media = media_cls(binary_blob=blob, name=name, encoding_format=file.content_type)
             resource.media.append(media)
+            unpublish_if_edited_by_user(resource.aiod_entry, user, router_type.resource_name_plural)
 
             try:
                 session.add(media)
@@ -194,6 +196,9 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
             try:
                 if hasattr(resource, "aiod_entry"):
                     resource.aiod_entry.date_modified = datetime.datetime.now(datetime.UTC)
+                    unpublish_if_edited_by_user(
+                        resource.aiod_entry, user, router_type.resource_name_plural
+                    )
                     session.merge(resource.aiod_entry)
 
                 session.merge(existing_media)

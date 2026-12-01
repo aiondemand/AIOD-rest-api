@@ -12,6 +12,9 @@ class TextBase(SQLModel):
         default=None,
     )
     html: str | None = Field(
+        description="HTML provided by the owner of the asset. Unsafe elements and attributes, "
+        "such as scripts and event handlers, are removed on write. Applications should still "
+        "sanitize or escape it before rendering.",
         max_length=field_length.MAX_TEXT,
         sa_column=Column(TEXT),
         schema_extra={"example": "<p>Text with <strong>html formatting</strong>.</p>"},

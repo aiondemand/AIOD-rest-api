@@ -32,6 +32,7 @@ from dependencies.sorting import SortingParams, Sorting, SortDirection
 from error_handling import as_http_exception
 from database.model.ai_asset.distribution import Distribution
 from database.model.helper_functions import get_asset_type_by_abbreviation
+from routers.untrusted_content import check_untrusted_content
 from versioning import Version, VersionedResource
 
 from http import HTTPStatus
@@ -491,6 +492,7 @@ class ResourceRouter(abc.ABC):
                     )
 
             _raise_if_contains_binary_blob(resource_create)
+            check_untrusted_content(resource_create)
             try:
                 with DbSession() as session:
                     try:
@@ -551,6 +553,7 @@ class ResourceRouter(abc.ABC):
         ):
             _raise_if_contact_person_and_organisation_are_both_filled(resource_create_instance)
             self._raise_if_identifier_is_wrong_type(identifier)
+            check_untrusted_content(resource_create_instance)
             with DbSession() as session:
                 try:
                     resource: Any = self._retrieve_resource(session, identifier)
@@ -592,6 +595,9 @@ class ResourceRouter(abc.ABC):
                     if hasattr(resource, "aiod_entry"):
                         resource.aiod_entry.date_modified = datetime.datetime.now(
                             datetime.UTC
+                        )
+                        unpublish_if_edited_by_user(
+                            resource.aiod_entry, user, self.resource_name_plural
                         )
                     try:
                         session.merge(resource)
@@ -926,6 +932,24 @@ def _raise_error_on_invalid_schema(possible_schemas, schema):
             detail=f"Invalid schema {schema}. Expected {' or '.join(possible_schemas)}",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
+
+
+def unpublish_if_edited_by_user(
+    aiod_entry: AIoDEntryORM, user: KeycloakUser, resource_name_plural: str
+) -> None:
+    """
+    A review only covers the version of an asset that the reviewer saw. When a user edits a
+    published asset, it goes back to draft, and has to be submitted for review again before it is
+    public.
+
+    Trusted accounts are exempt: connectors (they publish without review), admins, and users
+    with the `update_<resource_name_plural>` role (platform staff who curate assets).
+    """
+    is_trusted = (
+        user.is_connector or user.is_admin or user.has_role(f"update_{resource_name_plural}")
+    )
+    if aiod_entry.status == EntryStatus.PUBLISHED and not is_trusted:
+        aiod_entry.status = EntryStatus.DRAFT
 
 
 def _raise_if_contact_person_and_organisation_are_both_filled(resource):

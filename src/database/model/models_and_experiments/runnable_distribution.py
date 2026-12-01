@@ -71,6 +71,8 @@ class RunnableDistributionBase(DistributionBase):
     # Made content_url optional for ML Models because it could just be a script,
     # not necessary to have a url.
     content_url: str | None = Field(
+        description="The http(s) url of the content. It is provided by the owner of the asset and "
+        "points to a location outside of AIoD, which AIoD does not control.",
         max_length=NORMAL,
         schema_extra={"example": "https://www.example.com/mlmodel/file.csv"},
     )  # type: ignore

@@ -6,7 +6,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from dependencies.sorting import SortDirection, Sort
-from tests.testutils.users import register_asset
+from tests.testutils.users import register_asset, bypass_reviewer_publish_everything
 
 
 @pytest.mark.parametrize(
@@ -102,6 +102,8 @@ def test_happy_path_with_sorting(
         json=body_asset,
         headers={"Authorization": "Fake token"},
     )
+    # The PUT set `first` back to draft, which would hide it from the anonymous GET below
+    bypass_reviewer_publish_everything()
 
     for sort, direction in itertools.product(list(Sort), list(SortDirection)):
         resources = client.get(

@@ -55,6 +55,14 @@ Take a note of the identifier assigned to the asset, as you will need it to requ
 The asset is now in draft mode, which means that other users cannot see it but you can, and you may still edit it.
 To edit the asset, use the `PUT` endpoints for `/ASSET`.
 
+Some fields are checked when you send a `POST` or `PUT` request:
+
+  * Every `content_url` (in `distribution` and `media`) must be an `http` or `https` url
+    with a public host name, and without a username or password in it. Other urls are
+    rejected with a `422` response.
+  * Every `html` text (e.g., `description.html`) is cleaned: elements and attributes that
+    can run code, such as `<script>` or `onerror`, are removed. Formatting is kept.
+
 ### Contact Metadata
 
 Contacts should be associated with assets using the generic
@@ -206,6 +214,12 @@ You may subsequently edit your asset using `PUT` requests to `/ASSET` to address
 the reviewer feedback, and then request a new review following the regular submission
 process.
 
+### Editing a Published Asset
+A review only covers the version of the asset that the reviewer saw. When you edit a published
+asset, with a `PUT` request to `/ASSET` or by adding or replacing an image, the asset goes back
+to draft status: it is no longer public, and you need to
+[request a review](#requesting-a-review) again before it is published.
+
 
 ## Reviewer Process
 Reviewers are user with a special role assigned in Keycloak.
@@ -233,6 +247,15 @@ their submission. An example body of the `POST` request to `/reviews` could look
 }
 ```
 The comment may be up to 1800 characters long, so detailed feedback can be given.
+
+When reviewing, keep in mind:
+
+  * Your decision covers the version of the asset you see. If the owner edits it later, the
+    asset goes back to draft and is reviewed again.
+  * Check that links, in particular the `content_url` of each distribution, point to where the
+    description says. For example, a dataset should link to a data file on a known
+    repository, not to an executable on an unknown domain. `GET /ASSET/{identifier}/content`
+    redirects users to that url.
 
 ## Sharing Access
 By default, items are private when they are in draft or under submission.

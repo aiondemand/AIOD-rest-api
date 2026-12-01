@@ -5,7 +5,11 @@ import pytest
 from fastapi.encoders import jsonable_encoder
 from starlette.testclient import TestClient
 
-from tests.testutils.users import logged_in_user, register_asset
+from tests.testutils.users import (
+    logged_in_user,
+    register_asset,
+    bypass_reviewer_publish_everything,
+)
 from routers.resource_routers.organisation_router import ALLOWED_IMAGE_TYPES
 
 
@@ -143,6 +147,7 @@ def test_get_with_and_without_image(client: TestClient, resource_pair, get_image
         )
 
     assert response.status_code == HTTPStatus.OK, response.json()
+    bypass_reviewer_publish_everything()  # Adding an image set the asset back to draft
 
     response = client.get(f"/{name}s/{identifier}?get_image={str(get_image).lower()}")
     assert response.status_code == HTTPStatus.OK
