@@ -580,9 +580,17 @@ class ResourceRouter(abc.ABC):
                             status_code=status.HTTP_403_FORBIDDEN,
                             detail="You cannot edit an asset under submission.",
                         )
+                    keep_platform_fields = _keep_platform_fields(
+                        resource,
+                        resource_create_instance,
+                        user,
+                        is_editor=user.has_role(f"update_{self.resource_name_plural}"),
+                    )
                     # TODO: Versioning, probably need to change the Create instance into
                     # ORM object and then do the updates so they are of the same schema.
                     for attribute_name in resource.schema()["properties"]:
+                        if keep_platform_fields and attribute_name in PLATFORM_FIELDS:
+                            continue
                         if hasattr(resource_create_instance, attribute_name):
                             new_value = getattr(resource_create_instance, attribute_name)
                             setattr(resource, attribute_name, new_value)
@@ -939,6 +947,38 @@ def _raise_if_contact_person_and_organisation_are_both_filled(resource):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Person and organisation cannot be both filled.",
         )
+
+
+PLATFORM_FIELDS = ("platform", "platform_resource_identifier")
+
+
+def _keep_platform_fields(
+    resource, resource_create, user: KeycloakUser, *, is_editor: bool
+) -> bool:
+    """
+    Return True if a PUT request should keep the stored platform fields.
+
+    If the request leaves them out, or repeats the stored values, they stay unchanged.
+    As with POST, other users may not change them. Only a connector for the new platform,
+    or a user with the update role of this resource type, may change them.
+    """
+    new = tuple(getattr(resource_create, field, None) for field in PLATFORM_FIELDS)
+    old = tuple(getattr(resource, field) for field in PLATFORM_FIELDS)
+    if new == (None, None) or new == old:
+        return True
+    if is_editor:
+        return False
+    platform, platform_resource_identifier = new
+    if (
+        platform is None
+        or platform_resource_identifier is None
+        or not user.is_connector_for_platform(platform)
+    ):
+        raise HTTPException(
+            status_code=HTTPStatus.FORBIDDEN,
+            detail="No permission to set platform or platform resource identifier.",
+        )
+    return False
 
 
 def _raise_if_contains_binary_blob(item):
