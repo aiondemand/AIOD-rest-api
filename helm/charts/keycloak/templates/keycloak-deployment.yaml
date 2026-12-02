@@ -59,6 +59,11 @@ spec:
                 secretKeyRef:
                   name: aiod-metadata-catalogue-secrets
                   key: KEYCLOAK_ADMIN_PASSWORD
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: aiod-metadata-catalogue-secrets
+                  key: KEYCLOAK_CLIENT_SECRET
             - name: KC_DB
               value: {{ .Values.database.vendor | quote }}
             - name: KC_DB_URL_HOST

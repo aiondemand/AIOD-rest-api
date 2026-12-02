@@ -85,5 +85,20 @@ docker exec -it keycloak /opt/keycloak/bin/kc.sh export --dir /opt/keycloak/data
 
 This puts the exported files in the `${DATA_PATH}/keycloak/data/export` directory.
 
+!!! warning "A realm export contains secrets"
+    The exported realm file contains the realm's private signing keys and the client secrets.
+    With them, anyone can create tokens that every server imported from the file accepts.
+    Never commit or share an export as it is. Before you update `authentication/import/aiod-realm.json`,
+    remove the keys and secrets:
+    ```bash
+    jq 'del(.components["org.keycloak.keys.KeyProvider"])
+      | (.clients[] | select(.clientId == "aiod-api") | .secret) = "${KEYCLOAK_CLIENT_SECRET}"
+      | del(.clients[] | select(.clientId != "aiod-api") | .secret)' \
+      aiod-realm.json > authentication/import/aiod-realm.json
+    cp authentication/import/aiod-realm.json helm/charts/keycloak/files/aiod-realm.json
+    ```
+    On import, Keycloak then generates new keys, fills the `aiod-api` secret from the
+    `KEYCLOAK_CLIENT_SECRET` environment variable, and generates the other client secrets.
+
 To **import**, just place the export files into the `{DATA_PATH}/keycloak/data/import` directory.
 When running the `develop` preset using `USE_LOCAL_DEV=true`, the import directly is populated by the data found in `./authentication/import/`.
