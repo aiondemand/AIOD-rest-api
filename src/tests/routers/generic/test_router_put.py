@@ -5,7 +5,8 @@ import pytest
 from sqlalchemy.engine import Engine
 from starlette.testclient import TestClient
 
-from tests.testutils.users import logged_in_user, kc_user_with_roles
+from authentication import KeycloakUser
+from tests.testutils.users import logged_in_user, kc_connector_with_roles, kc_user_with_roles
 
 
 @pytest.mark.parametrize(
@@ -103,3 +104,110 @@ def test_no_platform_with_platform_resource_identifier(
         == "If platform is NULL, platform_resource_identifier should also be "
         "NULL, and vice versa."
     )
+
+
+HEADERS = {"Authorization": "Fake token"}
+FORBIDDEN_MESSAGE = "No permission to set platform or platform resource identifier."
+
+
+def _post(client: TestClient, user: KeycloakUser, body: dict) -> str:
+    with logged_in_user(user):
+        response = client.post("/test_resources", json=body, headers=HEADERS)
+    assert response.status_code == HTTPStatus.OK, response.json()
+    return response.json()["identifier"]
+
+
+def _put(client: TestClient, user: KeycloakUser, identifier: str, body: dict):
+    with logged_in_user(user):
+        return client.put(f"/test_resources/{identifier}", json=body, headers=HEADERS)
+
+
+def _get_platform_fields(client: TestClient, user: KeycloakUser, identifier: str) -> tuple:
+    with logged_in_user(user):
+        response = client.get(f"/test_resources/{identifier}", headers=HEADERS)
+    assert response.status_code == HTTPStatus.OK, response.json()
+    resource = response.json()
+    return resource.get("platform"), resource.get("platform_resource_identifier")
+
+
+def test_put_keeps_platform_fields_if_not_provided(client_test_resource: TestClient):
+    user = kc_user_with_roles()
+    identifier = _post(client_test_resource, user, {"title": "title"})
+
+    response = _put(client_test_resource, user, identifier, {"title": "new title"})
+
+    assert response.status_code == HTTPStatus.OK, response.json()
+    platform_fields = _get_platform_fields(client_test_resource, user, identifier)
+    assert platform_fields == ("aiod", identifier)
+
+
+def test_put_accepts_unchanged_platform_fields(client_test_resource: TestClient):
+    user = kc_user_with_roles()
+    identifier = _post(client_test_resource, user, {"title": "title"})
+    body = {"title": "new title", "platform": "aiod", "platform_resource_identifier": identifier}
+
+    response = _put(client_test_resource, user, identifier, body)
+
+    assert response.status_code == HTTPStatus.OK, response.json()
+    platform_fields = _get_platform_fields(client_test_resource, user, identifier)
+    assert platform_fields == ("aiod", identifier)
+
+
+@pytest.mark.parametrize(
+    "platform_fields",
+    [
+        {"platform": "example", "platform_resource_identifier": "1234"},
+        {"platform": "aiod", "platform_resource_identifier": "1234"},
+        {"platform": "example", "platform_resource_identifier": None},
+    ],
+)
+def test_put_platform_fields_rejected(client_test_resource: TestClient, platform_fields: dict):
+    user = kc_user_with_roles()
+    identifier = _post(client_test_resource, user, {"title": "title"})
+
+    response = _put(client_test_resource, user, identifier, {"title": "title"} | platform_fields)
+
+    assert response.status_code == HTTPStatus.FORBIDDEN, response.json()
+    assert response.json()["detail"] == FORBIDDEN_MESSAGE
+    platform_fields = _get_platform_fields(client_test_resource, user, identifier)
+    assert platform_fields == ("aiod", identifier)
+
+
+def test_put_by_editor_keeps_platform_fields_of_connector(
+    client_test_resource: TestClient, engine_test_resource_filled: Engine
+):
+    editor = kc_user_with_roles("update_test_resources")
+    identifier = engine_test_resource_filled
+
+    response = _put(client_test_resource, editor, identifier, {"title": "new title"})
+
+    assert response.status_code == HTTPStatus.OK, response.json()
+    platform_fields = _get_platform_fields(client_test_resource, editor, identifier)
+    assert platform_fields == ("example", "1")
+
+
+def test_connector_can_change_platform_resource_identifier(client_test_resource: TestClient):
+    connector = kc_connector_with_roles()
+    body = {"title": "title", "platform": "example", "platform_resource_identifier": "1234"}
+    identifier = _post(client_test_resource, connector, body)
+
+    response = _put(
+        client_test_resource, connector, identifier, body | {"platform_resource_identifier": "5678"}
+    )
+
+    assert response.status_code == HTTPStatus.OK, response.json()
+    platform_fields = _get_platform_fields(client_test_resource, connector, identifier)
+    assert platform_fields == ("example", "5678")
+
+
+def test_connector_cannot_move_asset_to_other_platform(client_test_resource: TestClient):
+    connector = kc_connector_with_roles()
+    body = {"title": "title", "platform": "example", "platform_resource_identifier": "1234"}
+    identifier = _post(client_test_resource, connector, body)
+
+    response = _put(client_test_resource, connector, identifier, body | {"platform": "aiod"})
+
+    assert response.status_code == HTTPStatus.FORBIDDEN, response.json()
+    assert response.json()["detail"] == FORBIDDEN_MESSAGE
+    platform_fields = _get_platform_fields(client_test_resource, connector, identifier)
+    assert platform_fields == ("example", "1234")
