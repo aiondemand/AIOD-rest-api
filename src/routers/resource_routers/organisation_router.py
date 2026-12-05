@@ -11,6 +11,7 @@ from dependencies.pagination import PaginationParams
 from database.model.concept.aiod_entry import EntryStatus
 from database.authorization import (
     user_can_administer,
+    user_can_read,
     user_can_write,
 )
 import datetime
@@ -212,10 +213,22 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
         user: KeycloakUser | None = Depends(get_user_or_none),  # noqa: B008
     ):
         org = _get_resource(session, identifier)
-        # if not user_can_read(user, org.aiod_entry):
-        #     raise HTTPException(
-        #         status_code=
-        #     )
+        if org.date_deleted is not None:
+            raise HTTPException(
+                status_code=HTTPStatus.NOT_FOUND,
+                detail=f"{router_type.resource_name.capitalize()} {identifier} not found in the database, because it was deleted.",  # noqa: E501
+            )
+        if org.aiod_entry.status != EntryStatus.PUBLISHED:
+            if user is None:
+                raise HTTPException(
+                    status_code=HTTPStatus.UNAUTHORIZED,
+                    detail="This asset is not published. It requires authentication to access.",
+                )
+            if not user_can_read(user, org.aiod_entry):
+                raise HTTPException(
+                    status_code=HTTPStatus.FORBIDDEN,
+                    detail="You are not allowed to view this resource.",
+                )
         return [media for media in org.media if media.binary_blob]
 
     @router.delete(  # type: ignore[no-redef]

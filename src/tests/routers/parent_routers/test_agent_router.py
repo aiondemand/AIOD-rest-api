@@ -9,6 +9,7 @@ from database.session import DbSession
 
 def test_happy_path(
     client: TestClient,
+    auto_publish: None,
     organisation: Organisation,
     person: Person,
 ):
@@ -42,6 +43,7 @@ def test_happy_path(
 
 def test_ignore_deleted(
     client: TestClient,
+    auto_publish: None,
     organisation: Organisation,
     person: Person,
 ):
