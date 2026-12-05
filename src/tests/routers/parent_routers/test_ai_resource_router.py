@@ -31,6 +31,7 @@ def single_connection_pool(engine: Engine) -> Iterator[None]:
 
 def test_happy_path(
     client: TestClient,
+    auto_publish: None,
     organisation: Organisation,
     person: Person,
 ):

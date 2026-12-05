@@ -5,7 +5,9 @@ import pytest
 from fastapi.encoders import jsonable_encoder
 from starlette.testclient import TestClient
 
-from tests.testutils.users import logged_in_user, register_asset
+from database.model.concept.aiod_entry import EntryStatus
+from database.session import DbSession
+from tests.testutils.users import ALICE, BOB, logged_in_user, register_asset
 from routers.resource_routers.organisation_router import ALLOWED_IMAGE_TYPES
 
 
@@ -197,6 +199,65 @@ def test_get_image_non_existent(
     )
     assert response.status_code == HTTPStatus.OK
     assert response.json() == []
+
+
+def _upload_logo(client: TestClient, name: str, identifier: str) -> None:
+    fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")
+    with logged_in_user(ALICE):
+        response = client.post(
+            f"/{name}s/{identifier}/image",
+            params={"name": "logo"},
+            files={"file": ("logo.png", fake_image, "image/png")},
+            headers={"Authorization": "Fake token"},
+        )
+    assert response.status_code == HTTPStatus.OK, response.json()
+
+
+@pytest.mark.parametrize("status", [EntryStatus.DRAFT, EntryStatus.SUBMITTED])
+def test_get_image_of_unpublished_asset_requires_read_permission(
+        client: TestClient,
+        resource_pair,
+        status: EntryStatus,
+    ):
+    name, resource = resource_pair
+    identifier = register_asset(resource, owner=ALICE, status=EntryStatus.DRAFT)
+    _upload_logo(client, name, identifier)
+    with DbSession() as session:
+        session.get(type(resource), identifier).aiod_entry.status = status
+        session.commit()
+
+    response = client.get(f"/{name}s/{identifier}/image")
+    assert response.status_code == HTTPStatus.UNAUTHORIZED, response.json()
+
+    with logged_in_user(BOB):
+        response = client.get(
+            f"/{name}s/{identifier}/image", headers={"Authorization": "Fake token"}
+        )
+    assert response.status_code == HTTPStatus.FORBIDDEN, response.json()
+
+    with logged_in_user(ALICE):
+        response = client.get(
+            f"/{name}s/{identifier}/image", headers={"Authorization": "Fake token"}
+        )
+    assert response.status_code == HTTPStatus.OK, response.json()
+    assert response.json()[0]["name"] == "logo"
+
+
+def test_get_image_of_deleted_asset(
+        client: TestClient,
+        resource_pair,
+    ):
+    name, resource = resource_pair
+    identifier = register_asset(resource, owner=ALICE)
+    _upload_logo(client, name, identifier)
+    with logged_in_user(ALICE):
+        response = client.delete(
+            f"/{name}s/{identifier}", headers={"Authorization": "Fake token"}
+        )
+    assert response.status_code == HTTPStatus.OK, response.json()
+
+    response = client.get(f"/{name}s/{identifier}/image")
+    assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
 
 
 def test_delete_image(
