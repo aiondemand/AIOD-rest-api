@@ -10,14 +10,18 @@ from dependencies.filtering import ResourceFiltersParams
 from dependencies.pagination import PaginationParams
 from database.authorization import (
     user_can_administer,
+    user_can_read,
     user_can_write,
 )
+from database.model.concept.aiod_entry import EntryStatus
+from config import LIMITS_CONFIG
 import datetime
 from error_handling import as_http_exception
 from versioning import Version
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp"}
 MAX_FILE_SIZE_BYTES = 1 * 1024 * 1024  # 1MB
+MAX_IMAGES_PER_ASSET: int = LIMITS_CONFIG.get("max_images_per_asset", 10)
 
 
 class OrganisationRouter(ResourceRouter):
@@ -133,12 +137,17 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
 
             # Donot allow image upload with same name.
             # We do not check for identical image content (only name).
-            # Consider adding a limit on the number of uploaded images in the future.
 
             if any(media.name == name for media in resource.media):
                 raise HTTPException(
                     status_code=HTTPStatus.CONFLICT,
                     detail=f"An image with the name '{name}' already exists for this {router_type.resource_name}.",  # noqa: E501
+                )
+            if sum(1 for media in resource.media if media.binary_blob) >= MAX_IMAGES_PER_ASSET:
+                raise HTTPException(
+                    status_code=HTTPStatus.CONFLICT,
+                    detail=f"A {router_type.resource_name} can have at most {MAX_IMAGES_PER_ASSET} "
+                    "images. Delete one before adding another.",
                 )
 
             blob = await read_image_file(file)
@@ -207,10 +216,18 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
         user: KeycloakUser | None = Depends(get_user_or_none),  # noqa: B008
     ):
         org = _get_resource(session, identifier)
-        # if not user_can_read(user, org.aiod_entry):
-        #     raise HTTPException(
-        #         status_code=
-        #     )
+        # The same check as for GET /{resource_name_plural}/{identifier}
+        if org.aiod_entry.status != EntryStatus.PUBLISHED:
+            if user is None:
+                raise HTTPException(
+                    status_code=HTTPStatus.UNAUTHORIZED,
+                    detail="This asset is not published. It requires authentication to access.",
+                )
+            if not user_can_read(user, org.aiod_entry):
+                raise HTTPException(
+                    status_code=HTTPStatus.FORBIDDEN,
+                    detail="You are not allowed to view this resource.",
+                )
         return [media for media in org.media if media.binary_blob]
 
     @router.delete(  # type: ignore[no-redef]

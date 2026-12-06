@@ -68,6 +68,11 @@ Some fields are checked when you send a `POST` or `PUT` request:
     items, and `has_part`, `is_part_of`, `relevant_resource`, `relevant_to` and `distribution`
     at most 1000. Requests with more items are rejected with a `422` response. The limits are
     also shown in the request schemas of the API documentation (`maxItems`).
+  * An organisation or project can have at most 10 images uploaded through
+    `/organisations/IDENTIFIER/image` or `/projects/IDENTIFIER/image` (each at most 1 MB).
+    Uploading another one returns a `409` response; replace or delete an image instead.
+    The images of an asset that is not published can only be downloaded by the users who
+    can see the asset.
 
 ### Contact Metadata
 

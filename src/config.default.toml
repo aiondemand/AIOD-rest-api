@@ -63,3 +63,6 @@ max_items_per_field = { has_part = 1000, is_part_of = 1000, relevant_resource = 
 # Maximum number of assets in one submission (POST /submissions). A reviewer accepts or rejects
 # all assets of a submission at once.
 max_assets_per_submission = 10
+# Maximum number of images an organisation or project can have through its image endpoint
+# (POST /organisations/{identifier}/image). Adding one more is rejected with 409.
+max_images_per_asset = 10
