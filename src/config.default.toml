@@ -66,3 +66,6 @@ max_assets_per_submission = 10
 # Maximum number of images an organisation or project can have through its image endpoint
 # (POST /organisations/{identifier}/image). Adding one more is rejected with 409.
 max_images_per_asset = 10
+# Maximum size of a request body in bytes (2 MiB). Larger requests are rejected with 413 before
+# they are read. Images are at most 1 MB, so an image upload fits.
+max_request_bytes = 2097152

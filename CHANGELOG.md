@@ -14,6 +14,8 @@ Changes to the AIoD REST API, grouped by production deployment date.
 - The deprecated `POST /v2/{assets}/submit/{identifier}` now has the same rate limit as `POST /submissions` (10 submissions per hour, connectors exempt). Before, it had none.
 - **An organisation or project has at most 10 images.** `POST /organisations/{identifier}/image` and `POST /projects/{identifier}/image` return `409 Conflict` when the asset already has 10 images (`[limits] max_images_per_asset`). Before, any number of 1 MB images could be added. Replacing (`PUT`) and deleting images is unchanged. The most images on production is 4.
 - **The images of an unpublished organisation or project are no longer public.** `GET /organisations/{identifier}/image` and `GET /projects/{identifier}/image` now apply the same check as `GET /organisations/{identifier}`: for a draft or submitted asset they return `401 Unauthorized` without login and `403 Forbidden` for users who may not see the asset. Before, anyone could download them.
+- **A request body is at most 2 MB.** Larger requests are rejected with `413 Request Entity Too Large` before they are read: at once when `Content-Length` is larger, and as soon as the limit is passed for chunked requests (`[limits] max_request_bytes`). Before, the API read a body of any size into memory before checking it. An uploaded image is now also read only up to its 1 MB limit.
+- The log message of a rejected request contains at most the first 1000 characters of its body, and no bytes of uploaded files. It is only built when it is logged: before, every `4xx` response copied and re-encoded the whole body, even with debug logging off.
 - `content_url` is checked on `POST` and `PUT`. Every `content_url` in `distribution` and `media` must be an `http` or `https` url with a public host name and without a username or password. Other urls, such as `javascript:`, `data:` or `file:` urls, `localhost` or private, loopback and link-local IP addresses, return `422 Unprocessable Entity`. Domain names are not resolved, so clients that follow these urls must still protect themselves.
 - The `html` of text fields, such as `description` and `content`, is cleaned on `POST` and `PUT` with an allowlist (`nh3`). Elements and attributes that can run code, such as `<script>`, `style` or `onerror`, are removed without an error. Formatting tags, links and images are kept. Links get `rel="noopener noreferrer nofollow"`.
 - `GET /{assets}/{identifier}/content` and `/content/{distribution_idx}` return `404 Not Found` instead of redirecting when the distribution has no `content_url`, or when the stored url is not a valid `http(s)` url (for example, one stored before the check above). The OpenAPI documentation of these endpoints now describes the `303` redirect and the `400`, `404` and `409` responses, and warns that the url is provided by the asset owner.
@@ -26,6 +28,7 @@ Changes to the AIoD REST API, grouped by production deployment date.
 ### Internal
 
 - `connectors/fill-examples.sh` now also loads the example datasets.
+- The local nginx accepts request bodies up to 2 MB (`client_max_body_size 2m`), the same as the API. Its default of 1 MB rejected an image upload of 1 MB.
 
 ### Documentation
 

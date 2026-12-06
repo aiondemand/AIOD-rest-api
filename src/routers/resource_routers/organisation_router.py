@@ -277,7 +277,8 @@ def validate_image_type(file: UploadFile):
 
 
 async def read_image_file(file: UploadFile) -> bytes:
-    blob = await file.read()
+    # Read one byte more than allowed: enough to know the file is too large, without reading it all
+    blob = await file.read(MAX_FILE_SIZE_BYTES + 1)
     if len(blob) > MAX_FILE_SIZE_BYTES:
         raise HTTPException(
             status_code=HTTPStatus.REQUEST_ENTITY_TOO_LARGE,

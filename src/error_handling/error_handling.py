@@ -27,7 +27,15 @@ class ErrorSchema(BaseModel):
     reference: str
 
 
+MAX_LOGGED_BODY_CHARACTERS = 1000
+
+
 async def _get_body_content(request) -> str:
+    """A short summary of the request body for the log: at most MAX_LOGGED_BODY_CHARACTERS of it,
+    and never the bytes of an uploaded file."""
+    if request.headers.get("content-type", "").startswith("multipart/"):
+        return f"<multipart body, {request.headers.get('content-length', 'unknown')} bytes>"
+
     body = getattr(request, "_body", None)
     if body is None:
         try:
@@ -39,13 +47,10 @@ async def _get_body_content(request) -> str:
 
     if not body:
         return ""
-
-    try:
-        return json.dumps(json.loads(body))
-    except (json.JSONDecodeError, TypeError):
-        if isinstance(body, bytes):
-            return body.decode("utf-8", errors="replace")
-        return str(body)
+    text = body.decode("utf-8", errors="replace") if isinstance(body, bytes) else str(body)
+    if len(text) > MAX_LOGGED_BODY_CHARACTERS:
+        return f"{text[:MAX_LOGGED_BODY_CHARACTERS]}... <{len(text)} characters in total>"
+    return text
 
 
 async def http_exception_handler(request, exc):
@@ -53,38 +58,41 @@ async def http_exception_handler(request, exc):
     error = ErrorSchema(detail=exc.detail, reference=reference)
     content = error.dict()
 
-    body_content = await _get_body_content(request)
-
-    log_message = json.dumps(
-        {
-            "reference": reference,
-            "exception": f"{str(exc)!r}",
-            "method": request.scope["method"],
-            "path": request.scope["path"],
-            "body": body_content,
-        }
-    )
     log_level = logging.DEBUG
     if exc.status_code == HTTPStatus.INTERNAL_SERVER_ERROR:
         log_level = logging.WARNING
-    logging.log(log_level, log_message)
+    # Only read the body and build the message when it is logged: it is dropped otherwise
+    if logging.getLogger().isEnabledFor(log_level):
+        if exc.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE:
+            body_content = "<body too large>"  # reading it again would raise the same error
+        else:
+            body_content = await _get_body_content(request)
+        log_message = json.dumps(
+            {
+                "reference": reference,
+                "exception": f"{str(exc)!r}",
+                "method": request.scope["method"],
+                "path": request.scope["path"],
+                "body": body_content,
+            }
+        )
+        logging.log(log_level, log_message)
     return JSONResponse(content, status_code=exc.status_code)
 
 
 async def validation_exception_handler(request, exc: RequestValidationError):
     reference = uuid.uuid4().hex
 
-    body_content = await _get_body_content(request)
-
-    log_message = {
-        "reference": reference,
-        "exception": str(exc),
-        "method": request.scope["method"],
-        "path": request.scope["path"],
-        "body": body_content,
-    }
-
-    logging.debug(str(log_message))
+    # Only read the body and build the message when it is logged: it is dropped otherwise
+    if logging.getLogger().isEnabledFor(logging.DEBUG):
+        log_message = {
+            "reference": reference,
+            "exception": str(exc),
+            "method": request.scope["method"],
+            "path": request.scope["path"],
+            "body": await _get_body_content(request),
+        }
+        logging.debug(str(log_message))
 
     content = {
         "detail": exc.errors(),

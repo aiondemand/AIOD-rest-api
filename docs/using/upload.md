@@ -59,6 +59,8 @@ once it is published, you can no longer change it (see [Published Assets](#publi
 
 Some fields are checked when you send a `POST` or `PUT` request:
 
+  * A request body may be at most 2 MB. Larger requests are rejected with a `413` response.
+
   * Every `content_url` (in `distribution` and `media`) must be an `http` or `https` url
     with a public host name, and without a username or password in it. Other urls are
     rejected with a `422` response.
