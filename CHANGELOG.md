@@ -1,14 +1,13 @@
 # Changelog
 
-Changes to the AIoD REST API, grouped by production deployment date.
+Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
-## 2026-12-01 14:56 (UTC+02:00)
+## Not pushed yet (branch `aiodp-dev-issue-399`)
+
+Size limits on what users send, so that a single user cannot make assets, submissions or requests arbitrarily large. All limits are in the new `[limits]` section of the configuration. None of the assets or submissions on production exceed them.
 
 ### Changed
 
-- **Published assets can no longer be changed by their owners.** A published asset is the version the reviewer accepted. `PUT /{assets}/{identifier}`, and adding, replacing or deleting an image of an organisation or project, now return `403 Forbidden` for a published asset, and nothing is changed. Platform administrators, users with the `update_<assets>` role (e.g. `update_datasets`) and the connector of the asset's own platform can still change it, and it stays published. Owners can still delete their published assets, and should contact the platform administrators if one needs a correction.
-- Deleting an image of an organisation or project under submission now returns `403 Forbidden`, as adding or replacing one already did.
-- **Links from unpublished assets are no longer shown on other assets.** `has_part`/`is_part_of` and `relevant_resource`/`relevant_to` are shown on both linked assets, so a draft could change what a published asset shows. A link is now only shown when the other asset is published, or when the viewer may see it anyway: its owners and the people they shared it with, platform administrators, and reviewers while it is under submission. A link from a draft therefore appears once the draft is accepted. This applies to `GET /{assets}`, `GET /{assets}/{identifier}`, `GET /assets/{identifier}`, `GET /user/resources`, `GET /submissions/{identifier}` and search with `get_all=true`. A `PUT` keeps the links its sender cannot see, so sending a `GET` response back does not remove them.
 - **Array fields have a maximum number of items on `POST` and `PUT`.** Every array field of every asset type (e.g. `keyword`, `alternate_name`, `contact`, `media`) accepts at most 100 items, and `has_part`, `is_part_of`, `relevant_resource`, `relevant_to` and `distribution` at most 1000. Requests with more items return `422 Unprocessable Entity`, naming the field. The limits apply to connectors too, can be changed with `[limits]` in the configuration, and are shown as `maxItems` in the request schemas. Responses are not limited, so assets stored with more items can still be read; a `PUT` on such an asset must stay within the limits. No asset on production exceeds them.
 - **A submission contains at most 10 assets.** `POST /submissions` returns `422 Unprocessable Entity` when `asset_identifiers` has more than 10 identifiers (`[limits] max_assets_per_submission`), lists an identifier twice, or is empty. Before, empty submissions and duplicates were accepted, and there was no maximum. The largest submission on production had 4 assets.
 - The deprecated `POST /v2/{assets}/submit/{identifier}` now has the same rate limit as `POST /submissions` (10 submissions per hour, connectors exempt). Before, it had none.
@@ -16,6 +15,33 @@ Changes to the AIoD REST API, grouped by production deployment date.
 - **The images of an unpublished organisation or project are no longer public.** `GET /organisations/{identifier}/image` and `GET /projects/{identifier}/image` now apply the same check as `GET /organisations/{identifier}`: for a draft or submitted asset they return `401 Unauthorized` without login and `403 Forbidden` for users who may not see the asset. Before, anyone could download them.
 - **A request body is at most 2 MB.** Larger requests are rejected with `413 Request Entity Too Large` before they are read: at once when `Content-Length` is larger, and as soon as the limit is passed for chunked requests (`[limits] max_request_bytes`). Before, the API read a body of any size into memory before checking it. An uploaded image is now also read only up to its 1 MB limit.
 - The log message of a rejected request contains at most the first 1000 characters of its body, and no bytes of uploaded files. It is only built when it is logged: before, every `4xx` response copied and re-encoded the whole body, even with debug logging off.
+- **An asset can receive at most 1000 links per link field from other assets.** `has_part`/`is_part_of` and `relevant_resource`/`relevant_to` are shown on both linked assets, so many assets could each add a link to the same asset without limit. A `POST` or `PUT` that adds a link to an asset whose matching field already has 1000 links (the `max_items` of that field) now returns `409 Conflict`, and nothing is stored. Links an asset already has can always be kept. Hidden links from drafts count too, since they are still stored and loaded. The most links any asset has on production is 526.
+
+### Internal
+
+- The local nginx accepts request bodies up to 2 MB (`client_max_body_size 2m`), the same as the API. Its default of 1 MB rejected an image upload of 1 MB.
+
+### Documentation
+
+- The upload guide lists the limits on request bodies, array fields, submissions, images and links between assets.
+
+## 2026-12-06 11:30 (UTC+02:00)
+
+### Changed
+
+- **Published assets can no longer be changed by their owners.** This replaces the change of 2026-12-01, where an owner's edit set a published asset back to draft. A published asset is the version the reviewer accepted. `PUT /{assets}/{identifier}`, and adding, replacing or deleting an image of an organisation or project, now return `403 Forbidden` for a published asset, and nothing is changed. Platform administrators, users with the `update_<assets>` role (e.g. `update_datasets`) and the connector of the asset's own platform can still change it, and it stays published. Owners can still delete their published assets, and should contact the platform administrators if one needs a correction.
+- Deleting an image of an organisation or project under submission now returns `403 Forbidden`, as adding or replacing one already did.
+- **Links from unpublished assets are no longer shown on other assets.** `has_part`/`is_part_of` and `relevant_resource`/`relevant_to` are shown on both linked assets, so a draft could change what a published asset shows. A link is now only shown when the other asset is published, or when the viewer may see it anyway: its owners and the people they shared it with, platform administrators, and reviewers while it is under submission. A link from a draft therefore appears once the draft is accepted. This applies to `GET /{assets}`, `GET /{assets}/{identifier}`, `GET /assets/{identifier}`, `GET /user/resources`, `GET /submissions/{identifier}` and search with `get_all=true`. A `PUT` keeps the links its sender cannot see, so sending a `GET` response back does not remove them.
+
+### Documentation
+
+- The upload guide explains that published assets can no longer be changed by their owners, and when a link appears on the other asset. The notes for reviewers are updated.
+
+## 2026-12-01 14:56 (UTC+02:00)
+
+### Changed
+
+- **Editing a published asset sets it back to draft** (replaced on 2026-12-06: published assets can no longer be changed by their owners). A review only covers the version the reviewer saw. When the owner edits a published asset with `PUT`, or adds or replaces the image of an organisation or project, its status changes from `PUBLISHED` to `DRAFT`. The asset is no longer public until it is submitted and accepted again. Connectors, platform administrators and users with the `update_<assets>` role (e.g. `update_datasets`) can still edit without changing the status.
 - `content_url` is checked on `POST` and `PUT`. Every `content_url` in `distribution` and `media` must be an `http` or `https` url with a public host name and without a username or password. Other urls, such as `javascript:`, `data:` or `file:` urls, `localhost` or private, loopback and link-local IP addresses, return `422 Unprocessable Entity`. Domain names are not resolved, so clients that follow these urls must still protect themselves.
 - The `html` of text fields, such as `description` and `content`, is cleaned on `POST` and `PUT` with an allowlist (`nh3`). Elements and attributes that can run code, such as `<script>`, `style` or `onerror`, are removed without an error. Formatting tags, links and images are kept. Links get `rel="noopener noreferrer nofollow"`.
 - `GET /{assets}/{identifier}/content` and `/content/{distribution_idx}` return `404 Not Found` instead of redirecting when the distribution has no `content_url`, or when the stored url is not a valid `http(s)` url (for example, one stored before the check above). The OpenAPI documentation of these endpoints now describes the `303` redirect and the `400`, `404` and `409` responses, and warns that the url is provided by the asset owner.
@@ -28,11 +54,10 @@ Changes to the AIoD REST API, grouped by production deployment date.
 ### Internal
 
 - `connectors/fill-examples.sh` now also loads the example datasets.
-- The local nginx accepts request bodies up to 2 MB (`client_max_body_size 2m`), the same as the API. Its default of 1 MB rejected an image upload of 1 MB.
 
 ### Documentation
 
-- The upload guide describes the `content_url` and `html` checks, explains that published assets can no longer be changed by their owners, and adds guidance for reviewers on checking links.
+- The upload guide describes the `content_url` and `html` checks, explains that editing a published asset sets it back to draft, and adds guidance for reviewers on checking links.
 - The OpenAPI schema describes `content_url` and `html` as content provided by the asset owner.
 - The Elasticsearch guide explains how to set the Logstash sync schedule in Docker Compose.
 

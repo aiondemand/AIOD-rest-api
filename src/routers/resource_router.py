@@ -33,7 +33,11 @@ from error_handling import as_http_exception
 from database.model.ai_asset.distribution import Distribution
 from database.model.helper_functions import get_asset_type_by_abbreviation
 from dependencies.rate_limiter import check_submission_rate_limit
-from routers.link_visibility import hide_unpublished_links, keep_hidden_links
+from routers.link_visibility import (
+    hide_unpublished_links,
+    keep_hidden_links,
+    raise_if_links_are_full,
+)
 from routers.untrusted_content import check_untrusted_content
 from versioning import Version, VersionedResource
 
@@ -503,6 +507,7 @@ class ResourceRouter(abc.ABC):
             try:
                 with DbSession() as session:
                     try:
+                        raise_if_links_are_full(session, None, resource_create)
                         resource = self.create_resource(session, resource_create, user)
 
                         register_user(user, session)
@@ -587,6 +592,7 @@ class ResourceRouter(abc.ABC):
 
                     raise_if_not_editable(resource, user, self.resource_name_plural)
                     keep_hidden_links(session, resource, resource_create_instance, user)
+                    raise_if_links_are_full(session, resource, resource_create_instance)
                     # TODO: Versioning, probably need to change the Create instance into
                     # ORM object and then do the updates so they are of the same schema.
                     for attribute_name in resource.schema()["properties"]:

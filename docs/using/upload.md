@@ -245,6 +245,10 @@ published asset only changes through reviewed content. Until then, only you, the
 shared your asset with, and platform administrators see it there. A `PUT` request only changes
 the links that you can see.
 
+Each of these four fields holds at most 1000 links, including links added by other assets.
+A request that would add a link to an asset that already has 1000 in the matching field is
+rejected with a `409` response, and nothing is stored. Links you already have are not affected.
+
 
 ## Reviewer Process
 Reviewers are user with a special role assigned in Keycloak.
