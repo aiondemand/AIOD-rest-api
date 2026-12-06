@@ -60,3 +60,6 @@ submission_window_seconds = 3600
 max_items = 100
 # Array fields that need a different maximum, by field name (the same for every asset type).
 max_items_per_field = { has_part = 1000, is_part_of = 1000, relevant_resource = 1000, relevant_to = 1000, distribution = 1000 }
+# Maximum number of assets in one submission (POST /submissions). A reviewer accepts or rejects
+# all assets of a submission at once.
+max_assets_per_submission = 10

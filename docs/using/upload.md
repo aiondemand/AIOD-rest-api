@@ -100,6 +100,8 @@ and may include a comment to the reviewer of up to 256 characters in the body of
 `POST` request, this should generally not be necessary but may be useful to provide
 some clarification. You may supply more than one asset identifier at once,
 these assets will then be accepted and rejected together.
+A submission contains at least 1 and at most 10 assets, each listed once; other requests are
+rejected with a `422` response. You can submit at most 10 times per hour.
 
 ```json
 {

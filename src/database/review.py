@@ -6,6 +6,7 @@ import sqlalchemy
 from sqlalchemy import Column
 from sqlmodel import SQLModel, Field, Relationship, Session
 
+from config import LIMITS_CONFIG
 from database.model.field_length import NORMAL, LONG
 from database.model.concept.concept import AIoDConcept
 from database.model.helper_functions import non_abstract_subclasses
@@ -13,6 +14,7 @@ from routers.helper_functions import get_all_asset_schemas
 from database.model.helper_functions import get_asset_type_by_abbreviation
 
 REQUIRED_NUMBER_OF_REVIEWS = 1
+MAX_ASSETS_PER_SUBMISSION: int = LIMITS_CONFIG.get("max_assets_per_submission", 10)
 
 
 class Decision(enum.StrEnum):
@@ -69,8 +71,12 @@ class SubmissionCreate(SQLModel):
     """User provided information to submit a review request."""
 
     asset_identifiers: list[str] = Field(
-        description="List of identifiers of the assets to submit for review",
-        min_length=1,
+        description="List of identifiers of the assets to submit for review, without "
+        f"duplicates. At most {MAX_ASSETS_PER_SUBMISSION}: the reviewer accepts or rejects "
+        "all assets of a submission at once.",
+        min_items=1,
+        max_items=MAX_ASSETS_PER_SUBMISSION,
+        unique_items=True,
         schema_extra={"example": ["case_n8DhfFgMYv4beBnVurHa13ZS"]},
     )
     comment: str = Field(

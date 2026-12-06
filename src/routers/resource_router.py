@@ -32,6 +32,7 @@ from dependencies.sorting import SortingParams, Sorting, SortDirection
 from error_handling import as_http_exception
 from database.model.ai_asset.distribution import Distribution
 from database.model.helper_functions import get_asset_type_by_abbreviation
+from dependencies.rate_limiter import check_submission_rate_limit
 from routers.link_visibility import hide_unpublished_links, keep_hidden_links
 from routers.untrusted_content import check_untrusted_content
 from versioning import Version, VersionedResource
@@ -666,6 +667,7 @@ class ResourceRouter(abc.ABC):
             identifier: str,
             submission: SubmissionCreateV2 | None = None,
             user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
+            _rate_check: None = Depends(check_submission_rate_limit),  # noqa: B008
         ):
             self._raise_if_identifier_is_wrong_type(identifier)
             with DbSession() as session:
