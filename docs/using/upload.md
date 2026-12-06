@@ -64,6 +64,10 @@ Some fields are checked when you send a `POST` or `PUT` request:
     rejected with a `422` response.
   * Every `html` text (e.g., `description.html`) is cleaned: elements and attributes that
     can run code, such as `<script>` or `onerror`, are removed. Formatting is kept.
+  * Every array field (e.g., `keyword`, `alternate_name`, `contact`) may contain at most 100
+    items, and `has_part`, `is_part_of`, `relevant_resource`, `relevant_to` and `distribution`
+    at most 1000. Requests with more items are rejected with a `422` response. The limits are
+    also shown in the request schemas of the API documentation (`maxItems`).
 
 ### Contact Metadata
 

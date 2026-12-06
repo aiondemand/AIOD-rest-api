@@ -52,3 +52,11 @@ scopes = "openid profile roles"
 max_submissions_per_user = 10
 # Time window in seconds (default: 3600 = 1 hour)
 submission_window_seconds = 3600
+
+# Size limits on what users send
+[limits]
+# Maximum number of items in an array field (e.g. keyword, distribution) of a POST or PUT body.
+# A request with more items is rejected with 422.
+max_items = 100
+# Array fields that need a different maximum, by field name (the same for every asset type).
+max_items_per_field = { has_part = 1000, is_part_of = 1000, relevant_resource = 1000, relevant_to = 1000, distribution = 1000 }
