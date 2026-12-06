@@ -22,7 +22,12 @@ from database.model.dataset.dataset import Dataset
 from database.model.knowledge_asset.publication import Publication
 from database.model.news.news import News
 from database.session import DbSession
-from tests.testutils.users import logged_in_user, bypass_reviewer_publish_everything
+from tests.testutils.users import (
+    logged_in_user,
+    bypass_reviewer_publish_everything,
+    set_everything_to_draft,
+    set_to_draft,
+)
 
 
 def test_happy_path(
@@ -127,10 +132,11 @@ def test_happy_path(
 
     time.sleep(0.15)
     datetime_update_request = datetime.now(pytz.utc)
+    set_everything_to_draft()  # Owners can only edit drafts
     with logged_in_user():
         response = client.put(f"/datasets/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
-    bypass_reviewer_publish_everything()  # The PUT set the dataset back to draft
+    bypass_reviewer_publish_everything()  # So that the anonymous GET below can see it
 
     response = client.get(f"/datasets/{identifier}")
     response_json = response.json()
@@ -309,9 +315,10 @@ def test_update_aiod_entry(
     identifier = response.json()['identifier']
 
     put_body = {"name": "news", "aiod_entry": {"editor": [person.identifier]}}
+    set_everything_to_draft()  # Owners can only edit drafts
     response = client.put(f"/news/{identifier}", json=put_body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
-    bypass_reviewer_publish_everything()  # The PUT set the news back to draft
+    bypass_reviewer_publish_everything()  # So that the anonymous GET below can see it
 
     response = client.get(f"/news/{identifier}")
     resource_json = response.json()
@@ -348,12 +355,14 @@ def test_update_distribution(client: TestClient, mocked_privileged_token: Mock, 
     assert_distributions(client, identifier, url)
 
     body = {"name": "dataset", "distribution": [{"content_url": url2}, {"content_url": url3}]}
+    set_everything_to_draft()  # Owners can only edit drafts
     response = client.put(f"/datasets/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
-    bypass_reviewer_publish_everything()  # The PUT set the dataset back to draft
+    bypass_reviewer_publish_everything()  # So that the anonymous GET below can see it
     assert_distributions(client, identifier, url2, url3)
 
     body = {"name": "dataset", "distribution": [{"content_url": url}]}
+    set_everything_to_draft()
     response = client.put(f"/datasets/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
     bypass_reviewer_publish_everything()
@@ -408,8 +417,12 @@ def test_relations_between_resources(
         "is_part_of": [dataset.identifier, organisation.identifier],
         "relevant_resource": [],
     }
+    # Owners can only edit drafts. Only the news: the linked assets stay published, so its owner
+    # can see, and therefore change, the links to them.
+    set_to_draft(identifier)
     response = client.put(f"/news/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
+    bypass_reviewer_publish_everything()  # So that the anonymous GETs below can see the links
     assert_relations(client, dataset.identifier, "datasets", has_part=[identifier])
     assert_relations(client, publication.identifier, "publications", is_part_of=[identifier])
     assert_relations(client, organisation.identifier, "organisations", has_part=[identifier])
@@ -421,15 +434,19 @@ def test_relations_between_resources(
         "relevant_resource": [dataset.identifier, publication.identifier],
         "relevant_to": [organisation.identifier],
     }
+    set_to_draft(identifier)
     response = client.put(f"/news/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
+    bypass_reviewer_publish_everything()
     assert_relations(client, dataset.identifier, "datasets", relevant_to=[identifier])
     assert_relations(client, publication.identifier, "publications", relevant_to=[identifier])
     assert_relations(client, organisation.identifier, "organisations", relevant_resource=[identifier])
 
     body = {"name": "news", "has_part": [], "is_part_of": [], "relevant_resource": []}
+    set_to_draft(identifier)
     response = client.put(f"/news/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
+    bypass_reviewer_publish_everything()
     with DbSession() as session:
         session.exec(delete(News))  # hard delete
         session.commit()

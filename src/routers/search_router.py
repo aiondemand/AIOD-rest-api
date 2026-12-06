@@ -14,6 +14,7 @@ from database.session import DbSession
 from error_handling import as_http_exception
 from database.model.help_versions import get_versioned_resource
 from versioning import Version
+from .link_visibility import hide_unpublished_links
 from .search_routers.elasticsearch import ElasticsearchSingleton
 
 LIMIT_MAX = 1000
@@ -243,7 +244,11 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
                         f"{', '.join(map(str, identifiers_missing))}, could not be found in "
                         "the database.",
                     )
-                return [orm_to_read(resource) for resource in resources]
+                resources_read = [orm_to_read(resource) for resource in resources]
+                # Search only returns published assets, and has no user: show the links as
+                # they are shown to anyone.
+                hide_unpublished_links(session, resources_read, user=None)
+                return resources_read
         except Exception as e:
             raise as_http_exception(e)  # noqa: B904
 

@@ -32,6 +32,7 @@ from dependencies.sorting import SortingParams, Sorting, SortDirection
 from error_handling import as_http_exception
 from database.model.ai_asset.distribution import Distribution
 from database.model.helper_functions import get_asset_type_by_abbreviation
+from routers.link_visibility import hide_unpublished_links, keep_hidden_links
 from routers.untrusted_content import check_untrusted_content
 from versioning import Version, VersionedResource
 
@@ -236,7 +237,10 @@ class ResourceRouter(abc.ABC):
                         for media_obj in resource.media:
                             media_obj.binary_blob = None
 
-                return [convert_schema(resource) for resource in resources]
+                converted = [convert_schema(resource) for resource in resources]
+                if schema == "aiod":
+                    hide_unpublished_links(session, converted, user)
+                return converted
             except Exception as e:
                 raise as_http_exception(e)  # noqa: B904
 
@@ -278,7 +282,9 @@ class ResourceRouter(abc.ABC):
 
                 if schema != "aiod":
                     return self.schema_converters[schema].convert(session, resource)
-                return self.orm_to_read(resource)
+                resource_read = self.orm_to_read(resource)
+                hide_unpublished_links(session, [resource_read], user)
+                return resource_read
         except Exception as e:
             raise as_http_exception(e)  # noqa: B904
 
@@ -578,11 +584,8 @@ class ResourceRouter(abc.ABC):
                             detail=f"You do not have permission to edit {self.resource_name_plural}.",  # noqa: E501
                         )
 
-                    if resource.aiod_entry.status == EntryStatus.SUBMITTED:
-                        raise HTTPException(
-                            status_code=status.HTTP_403_FORBIDDEN,
-                            detail="You cannot edit an asset under submission.",
-                        )
+                    raise_if_not_editable(resource, user, self.resource_name_plural)
+                    keep_hidden_links(session, resource, resource_create_instance, user)
                     # TODO: Versioning, probably need to change the Create instance into
                     # ORM object and then do the updates so they are of the same schema.
                     for attribute_name in resource.schema()["properties"]:
@@ -593,12 +596,7 @@ class ResourceRouter(abc.ABC):
                         session, self.resource_class, resource, resource_create_instance, user
                     )
                     if hasattr(resource, "aiod_entry"):
-                        resource.aiod_entry.date_modified = datetime.datetime.now(
-                            datetime.UTC
-                        )
-                        unpublish_if_edited_by_user(
-                            resource.aiod_entry, user, self.resource_name_plural
-                        )
+                        resource.aiod_entry.date_modified = datetime.datetime.now(datetime.UTC)
                     try:
                         session.merge(resource)
                         session.commit()
@@ -934,22 +932,33 @@ def _raise_error_on_invalid_schema(possible_schemas, schema):
         )
 
 
-def unpublish_if_edited_by_user(
-    aiod_entry: AIoDEntryORM, user: KeycloakUser, resource_name_plural: str
-) -> None:
+def raise_if_not_editable(resource: Any, user: KeycloakUser, resource_name_plural: str) -> None:
     """
-    A review only covers the version of an asset that the reviewer saw. When a user edits a
-    published asset, it goes back to draft, and has to be submitted for review again before it is
-    public.
+    Raise a 403 if `user` may not change `resource` in its current status. Call it after the
+    permission check and before anything is changed.
 
-    Trusted accounts are exempt: connectors (they publish without review), admins, and users
-    with the `update_<resource_name_plural>` role (platform staff who curate assets).
+    - An asset under submission cannot be changed by anyone.
+    - A published asset is what the reviewer accepted, so its owners cannot change it anymore.
+      Only platform administrators, users with the `update_<resource_name_plural>` role
+      (platform staff who curate assets) and the connector of the asset's own platform can.
     """
-    is_trusted = (
-        user.is_connector or user.is_admin or user.has_role(f"update_{resource_name_plural}")
+    entry_status = resource.aiod_entry.status
+    if entry_status == EntryStatus.SUBMITTED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot edit an asset under submission.",
+        )
+    may_edit_published = (
+        user.is_admin
+        or user.has_role(f"update_{resource_name_plural}")
+        or user.is_connector_for_platform(resource.platform)
     )
-    if aiod_entry.status == EntryStatus.PUBLISHED and not is_trusted:
-        aiod_entry.status = EntryStatus.DRAFT
+    if entry_status == EntryStatus.PUBLISHED and not may_edit_published:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This asset is published and can no longer be changed. Contact the AIoD "
+            "platform administrators if it needs a correction.",
+        )
 
 
 def _raise_if_contact_person_and_organisation_are_both_filled(resource):

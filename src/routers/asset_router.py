@@ -14,6 +14,7 @@ from authentication import (
 from database.authorization import user_can_administer, set_permission, Permission, register_user
 from database.session import get_session
 from database.model.helper_functions import get_asset_by_identifier
+from routers.link_visibility import hide_unpublished_links
 from routers.resource_routers import versioned_routers
 from database.model.concept.aiod_entry import EntryStatus
 from database.authorization import user_can_read, PermissionType
@@ -148,7 +149,9 @@ def create(url_prefix: str = "", version: Version = Version.LATEST) -> APIRouter
 
         for router in versioned_routers.get(version, []):
             if router.resource_class == model_class:
-                return router.orm_to_read(resource)
+                resource_read = router.orm_to_read(resource)
+                hide_unpublished_links(session, [resource_read], user)
+                return resource_read
 
         raise HTTPException(
             status_code=HTTPStatus.INTERNAL_SERVER_ERROR,

@@ -5,6 +5,7 @@ from starlette.testclient import TestClient
 
 from database.model.agent.person import Person
 from database.session import DbSession
+from tests.testutils.users import set_everything_to_draft
 
 
 def test_happy_path(
@@ -62,5 +63,6 @@ def test_happy_path(
     # Cleanup, so that all resources can be deleted in the teardown
     body["performer"] = []
     body["organiser"] = None
+    set_everything_to_draft()  # Owners can only edit drafts
     response = client.put(f"/events/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()

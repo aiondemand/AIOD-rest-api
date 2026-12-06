@@ -9,7 +9,13 @@ from database.model.agent.organisation import Organisation, Turnover,NumberOfEmp
 from database.session import DbSession
 
 import pytest
-from tests.testutils.users import register_asset, logged_in_user, bypass_reviewer_publish_everything
+from tests.testutils.users import (
+    register_asset,
+    logged_in_user,
+    bypass_reviewer_publish_everything,
+    set_everything_to_draft,
+)
+from database.model.concept.aiod_entry import EntryStatus
 import io
 from routers.resource_routers.organisation_router import ALLOWED_IMAGE_TYPES
 from http import HTTPStatus
@@ -102,16 +108,18 @@ def test_happy_path(
     # TODO(jos): make sure Agent is deleted on CASCADE
 
     body["type"] = "Association"
+    set_everything_to_draft()  # Owners can only edit drafts
     response = client.put(f"organisations/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
-    bypass_reviewer_publish_everything()  # The PUT set the organisation back to draft
+    bypass_reviewer_publish_everything()  # So that the anonymous GET below can see it
     response = client.get(f"organisations/{identifier}?get_image=false")
     assert response.json()["type"] == "association"
 
     body["number_of_employees"] = "<50"
+    set_everything_to_draft()
     response = client.put(f"organisations/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
-    bypass_reviewer_publish_everything()  # The PUT set the organisation back to draft
+    bypass_reviewer_publish_everything()
     response = client.get(f"organisations/{identifier}")
     assert response.json()["number_of_employees"] == "<50"
 
@@ -148,7 +156,7 @@ def test_organisation_post_image(
     organisation: Organisation,
     ):
 
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -167,7 +175,7 @@ def test_organisation_post_image_too_large(
     organisation: Organisation
     ):
 
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
 
     large_content = b"x" * (1 * 1024 * 1024 + 1)
     large_image = io.BytesIO(large_content)
@@ -187,7 +195,7 @@ def test_organisation_post_image_too_large(
 
 def test_organisation_post_image_incorrect_type(client: TestClient, organisation: Organisation):
 
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
     pdf_data = io.BytesIO(b"%PDF-1.4 test-pdf content")
 
     with logged_in_user():
@@ -207,7 +215,7 @@ def test_organisation_put_image(
     organisation: Organisation,
     ):
 
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -234,7 +242,7 @@ def test_organisation_put_image_non_existent(
     organisation: Organisation,
     ):
 
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -254,7 +262,7 @@ def test_organisation_put_image_non_existent(
 @pytest.mark.parametrize("get_image", [False, True])
 def test_organisation_get_with_and_without_image(client: TestClient, organisation: Organisation, get_image: bool):
 
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -268,7 +276,7 @@ def test_organisation_get_with_and_without_image(client: TestClient, organisatio
         )
 
     assert response.status_code == HTTPStatus.OK, response.json()
-    bypass_reviewer_publish_everything()  # Adding an image set the organisation back to draft
+    bypass_reviewer_publish_everything()  # So that the anonymous GET below can see it
 
     response = client.get(f"/organisations/{identifier}?get_image={str(get_image).lower()}")
     assert response.status_code == HTTPStatus.OK
@@ -289,7 +297,7 @@ def test_organisation_get_image(
     organisation: Organisation
     ):
 
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")
 
@@ -317,7 +325,7 @@ def test_organisation_get_image_non_existent(
     organisation: Organisation,
     ):
 
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
     response = client.get(
         f"/organisations/{identifier}/image"
     )
@@ -330,7 +338,7 @@ def test_organisation_delete_image(
     organisation: Organisation
     ):
 
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")
 
     with logged_in_user():
@@ -362,7 +370,7 @@ def test_organisation_put_without_media_keeps_media(
         organisation: Organisation,
 ):
     organisation.media = []
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -397,7 +405,7 @@ def test_organisation_put_with_media_keeps_media_if_no_new_binary(
         organisation: Organisation,
 ):
     organisation.media = []
-    identifier = register_asset(organisation)
+    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"

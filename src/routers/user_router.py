@@ -9,6 +9,7 @@ from sqlmodel import Session
 
 from dependencies.pagination import PaginationParams
 from dependencies.sorting import SortingParams, SortDirection, Sort
+from routers.link_visibility import hide_unpublished_links
 from routers.resource_routers import versioned_routers
 from authentication import (
     KeycloakUser,
@@ -60,7 +61,7 @@ def create(url_prefix: str, version: Version) -> APIRouter:
         user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
         session: Session = Depends(get_session),  # noqa: B008
     ) -> dict[str, list[AIoDConcept]]:
-        return _resources_response(user, session, pagination, sorting)
+        return _resources_response(user, session, pagination, sorting, viewer=user)
 
     @router.get(
         "/user/{user}/resources",
@@ -91,14 +92,17 @@ def create(url_prefix: str, version: Version) -> APIRouter:
                 status_code=HTTPStatus.NOT_FOUND,
                 detail=f"User with name {user!r} not found.",
             )
-        return _resources_response(other, session, pagination, sorting)
+        return _resources_response(other, session, pagination, sorting, viewer=current_user)
 
     def _resources_response(
         user: KeycloakUser,
         session: Session,
         pagination: PaginationParams,
         sorting: SortingParams,
+        *,
+        viewer: KeycloakUser,
     ) -> dict[str, list[AIoDConcept]]:
+        """The assets of `user`, as seen by `viewer` (who may be a platform administrator)."""
         limit: int | None = pagination.limit
         if limit == 10 and version == Version.V2:
             limit = None
@@ -122,10 +126,14 @@ def create(url_prefix: str, version: Version) -> APIRouter:
         }
 
         # Assets are already sorted by _get_resources_for_user, just transform them
-        return {
+        response = {
             asset_name: [orm_to_read[asset_name](asset) for asset in assets]
             for asset_name, assets in resources.items()
         }
+        hide_unpublished_links(
+            session, [asset for assets in response.values() for asset in assets], viewer
+        )
+        return response
 
     return router
 

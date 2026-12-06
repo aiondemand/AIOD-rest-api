@@ -1,28 +1,18 @@
 """
-Tests for the checks on content provided by asset owners: content urls, html, and the review of
-edits to published assets.
+Tests for the checks on content provided by asset owners: content urls and html.
 """
 
 import copy
-import io
 from http import HTTPStatus
 
 import pytest
 from starlette.testclient import TestClient
 
-from authentication import ADMIN_ROLE, KeycloakUser
-from database.model.agent.organisation import Organisation
 from database.model.concept.aiod_entry import EntryStatus
 from database.model.dataset.dataset import Dataset
 from database.session import DbSession
 from routers.untrusted_content import is_safe_content_url, sanitize_html
-from tests.testutils.users import (
-    ALICE,
-    kc_connector_with_roles,
-    kc_user_with_roles,
-    logged_in_user,
-    register_asset,
-)
+from tests.testutils.users import logged_in_user, register_asset
 
 HEADERS = {"Authorization": "Fake token"}
 
@@ -148,109 +138,6 @@ def test_content_html_is_sanitized(client: TestClient):
         assert response.status_code == HTTPStatus.OK, response.json()
         news = client.get(f"/news/{response.json()['identifier']}", headers=HEADERS).json()
     assert news["content"]["html"] == "<p>News</p>"
-
-
-def test_put_sets_published_asset_back_to_draft(client: TestClient, body_asset: dict, dataset: Dataset):
-    identifier = register_asset(dataset)
-
-    with logged_in_user():
-        response = client.put(f"/datasets/{identifier}", json=body_asset, headers=HEADERS)
-    assert response.status_code == HTTPStatus.OK, response.json()
-
-    with DbSession() as session:
-        assert session.get(Dataset, identifier).aiod_entry.status == EntryStatus.DRAFT
-    response = client.get(f"/datasets/{identifier}")
-    assert response.status_code == HTTPStatus.UNAUTHORIZED, "the edit is no longer public"
-
-
-@pytest.mark.parametrize("role", [ADMIN_ROLE, "update_datasets"])
-def test_put_by_staff_keeps_asset_published(
-    client: TestClient, body_asset: dict, dataset: Dataset, role: str
-):
-    identifier = register_asset(dataset, owner=ALICE)
-
-    staff = KeycloakUser("Staff", {role}, "staff000-0000-0000-0000-000000000000")
-    with logged_in_user(staff):
-        response = client.put(f"/datasets/{identifier}", json=body_asset, headers=HEADERS)
-    assert response.status_code == HTTPStatus.OK, response.json()
-
-    with DbSession() as session:
-        assert session.get(Dataset, identifier).aiod_entry.status == EntryStatus.PUBLISHED
-
-
-def test_put_by_other_role_still_sets_asset_back_to_draft(
-    client: TestClient, body_asset: dict, dataset: Dataset
-):
-    """An `update_` role for another asset type does not exempt edits of this type."""
-    identifier = register_asset(dataset)
-    with logged_in_user(kc_user_with_roles("update_organisations")):
-        response = client.put(f"/datasets/{identifier}", json=body_asset, headers=HEADERS)
-    assert response.status_code == HTTPStatus.OK, response.json()
-
-    with DbSession() as session:
-        assert session.get(Dataset, identifier).aiod_entry.status == EntryStatus.DRAFT
-
-
-def test_put_by_connector_keeps_asset_published(client: TestClient, body_asset: dict):
-    body = copy.deepcopy(body_asset)
-    body["platform"] = "example"
-    body["platform_resource_identifier"] = "example_id"
-    with logged_in_user(kc_connector_with_roles()):
-        response = client.post("/datasets", json=body, headers=HEADERS)
-        assert response.status_code == HTTPStatus.OK, response.json()
-        identifier = response.json()["identifier"]
-
-        body["name"] = "new name"
-        response = client.put(f"/datasets/{identifier}", json=body, headers=HEADERS)
-        assert response.status_code == HTTPStatus.OK, response.json()
-
-    with DbSession() as session:
-        assert session.get(Dataset, identifier).aiod_entry.status == EntryStatus.PUBLISHED
-
-
-@pytest.mark.parametrize("method", ["post", "put"])
-def test_image_change_sets_published_asset_back_to_draft(
-    client: TestClient, organisation: Organisation, method: str
-):
-    identifier = register_asset(organisation)
-    with logged_in_user():
-        if method == "put":
-            response = client.post(
-                f"/organisations/{identifier}/image",
-                params={"name": "logo"},
-                files={"file": ("logo.png", io.BytesIO(b"\x89PNG\r\n\x1a\n..."), "image/png")},
-                headers=HEADERS,
-            )
-            assert response.status_code == HTTPStatus.OK, response.json()
-            with DbSession() as session:
-                session.get(Organisation, identifier).aiod_entry.status = EntryStatus.PUBLISHED
-                session.commit()
-
-        response = getattr(client, method)(
-            f"/organisations/{identifier}/image",
-            params={"name": "logo"},
-            files={"file": ("logo.png", io.BytesIO(b"\x89PNG\r\n\x1a\n..."), "image/png")},
-            headers=HEADERS,
-        )
-    assert response.status_code == HTTPStatus.OK, response.json()
-
-    with DbSession() as session:
-        assert session.get(Organisation, identifier).aiod_entry.status == EntryStatus.DRAFT
-
-
-def test_image_change_by_staff_keeps_asset_published(client: TestClient, organisation: Organisation):
-    identifier = register_asset(organisation, owner=ALICE)
-    with logged_in_user(kc_user_with_roles("update_organisations")):
-        response = client.post(
-            f"/organisations/{identifier}/image",
-            params={"name": "logo"},
-            files={"file": ("logo.png", io.BytesIO(b"\x89PNG\r\n\x1a\n..."), "image/png")},
-            headers=HEADERS,
-        )
-    assert response.status_code == HTTPStatus.OK, response.json()
-
-    with DbSession() as session:
-        assert session.get(Organisation, identifier).aiod_entry.status == EntryStatus.PUBLISHED
 
 
 @pytest.mark.parametrize(

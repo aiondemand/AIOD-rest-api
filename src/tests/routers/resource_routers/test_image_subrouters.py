@@ -11,6 +11,7 @@ from tests.testutils.users import (
     bypass_reviewer_publish_everything,
 )
 from routers.resource_routers.organisation_router import ALLOWED_IMAGE_TYPES
+from database.model.concept.aiod_entry import EntryStatus
 
 
 @pytest.fixture(params=[
@@ -27,7 +28,7 @@ def test_post_image(
     resource_pair
     ):
     name, resource = resource_pair
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -46,7 +47,7 @@ def test_post_image_too_large(
     resource_pair
     ):
     name, resource = resource_pair
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
     large_content = b"x" * (1 * 1024 * 1024 + 1)
     large_image = io.BytesIO(large_content)
@@ -66,7 +67,7 @@ def test_post_image_too_large(
 
 def test_post_image_incorrect_type(client: TestClient, resource_pair):
     name, resource = resource_pair
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
     pdf_data = io.BytesIO(b"%PDF-1.4 test-pdf content")
 
     with logged_in_user():
@@ -86,7 +87,7 @@ def test_put_image(
         resource_pair,
     ):
     name, resource = resource_pair
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -113,7 +114,7 @@ def test_put_image_non_existent(
         resource_pair
     ):
     name, resource = resource_pair
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -133,7 +134,7 @@ def test_put_image_non_existent(
 @pytest.mark.parametrize("get_image", [False, True])
 def test_get_with_and_without_image(client: TestClient, resource_pair, get_image: bool):
     name, resource = resource_pair
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -147,7 +148,7 @@ def test_get_with_and_without_image(client: TestClient, resource_pair, get_image
         )
 
     assert response.status_code == HTTPStatus.OK, response.json()
-    bypass_reviewer_publish_everything()  # Adding an image set the asset back to draft
+    bypass_reviewer_publish_everything()  # So that the anonymous GET below can see the asset
 
     response = client.get(f"/{name}s/{identifier}?get_image={str(get_image).lower()}")
     assert response.status_code == HTTPStatus.OK
@@ -168,7 +169,7 @@ def test_get_image(
         resource_pair,
     ):
     name, resource = resource_pair
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")
 
@@ -196,7 +197,7 @@ def test_get_image_non_existent(
         resource_pair,
     ):
     name, resource = resource_pair
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
     response = client.get(
         f"/{name}s/{identifier}/image"
     )
@@ -209,7 +210,7 @@ def test_delete_image(
         resource_pair
     ):
     name, resource = resource_pair
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")
 
     with logged_in_user():
@@ -242,7 +243,7 @@ def test_put_without_media_keeps_media(
 ):
     name, resource = resource_pair
     resource.media = []
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"
@@ -278,7 +279,7 @@ def test_put_with_media_keeps_media_if_no_new_binary(
 ):
     name, resource = resource_pair
     resource.media = []
-    identifier = register_asset(resource)
+    identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
     fake_image.name = "logo.png"

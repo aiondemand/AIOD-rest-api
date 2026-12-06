@@ -1,6 +1,6 @@
 from database.model.agent.organisation import Organisation, organisation_versions
 from dependencies.sorting import SortingParams
-from routers.resource_router import ResourceRouter, unpublish_if_edited_by_user
+from routers.resource_router import ResourceRouter, raise_if_not_editable
 from fastapi import UploadFile, File, HTTPException, Query, status, APIRouter, Depends
 from http import HTTPStatus
 from sqlmodel import select, Session
@@ -8,7 +8,6 @@ from database.session import get_session
 from authentication import KeycloakUser, get_user_or_none, get_user_or_raise
 from dependencies.filtering import ResourceFiltersParams
 from dependencies.pagination import PaginationParams
-from database.model.concept.aiod_entry import EntryStatus
 from database.authorization import (
     user_can_administer,
     user_can_write,
@@ -89,8 +88,8 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
     Add image endpoints to a resource.
 
     Currently supports POST, PUT, GET, DELETE (image blob, ex. logo).
-    Adding or replacing an image of a published asset sets the asset back to draft, so the new
-    image is reviewed like any other edit.
+    Images of an asset under submission or of a published asset cannot be added, replaced or
+    deleted, except by the accounts that `raise_if_not_editable` allows.
     """
 
     def _get_resource(session: Session, identifier: str) -> Organisation:
@@ -115,12 +114,7 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"You do not have permission to edit {router_type.resource_name_plural}.",
             )
-
-        if resource.aiod_entry.status == EntryStatus.SUBMITTED:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You cannot edit an asset under submission.",
-            )
+        raise_if_not_editable(resource, user, router_type.resource_name_plural)
 
     @router.post(path, tags=[router_type.resource_name_plural])
     async def post_image(
@@ -153,7 +147,6 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
 
             media = media_cls(binary_blob=blob, name=name, encoding_format=file.content_type)
             resource.media.append(media)
-            unpublish_if_edited_by_user(resource.aiod_entry, user, router_type.resource_name_plural)
 
             try:
                 session.add(media)
@@ -196,9 +189,6 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
             try:
                 if hasattr(resource, "aiod_entry"):
                     resource.aiod_entry.date_modified = datetime.datetime.now(datetime.UTC)
-                    unpublish_if_edited_by_user(
-                        resource.aiod_entry, user, router_type.resource_name_plural
-                    )
                     session.merge(resource.aiod_entry)
 
                 session.merge(existing_media)
@@ -243,6 +233,7 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"You do not have permission to delete {router_type.resource_name_plural}.",  # noqa: E501
                 )
+            raise_if_not_editable(resource, user, router_type.resource_name_plural)
 
             existing_media = next((m for m in resource.media if m.name == name), None)
             if not existing_media:

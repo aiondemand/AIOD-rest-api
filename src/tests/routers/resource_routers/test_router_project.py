@@ -9,7 +9,7 @@ from database.model.agent.person import Person
 from database.model.dataset.dataset import Dataset
 from database.model.knowledge_asset.publication import Publication
 from database.session import DbSession
-from tests.testutils.users import logged_in_user
+from tests.testutils.users import logged_in_user, set_everything_to_draft
 from versioning import Version
 
 
@@ -70,6 +70,7 @@ def test_happy_path(
     body["coordinator"] = None
     body["produced"] = []
     body["used"] = []
+    set_everything_to_draft()  # Owners can only edit drafts
     response = client.put(f"/projects/{identifier}", json=body, headers={"Authorization": "Fake token"})
     assert response.status_code == 200, response.json()
 

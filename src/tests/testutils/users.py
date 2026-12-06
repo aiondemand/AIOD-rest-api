@@ -9,6 +9,7 @@ from authentication import KeycloakUser, keycloak_openid, REVIEWER_ROLE
 from database.authorization import register_user, set_permission, PermissionType
 from database.model.concept.aiod_entry import EntryStatus, AIoDEntryORM
 from database.model.concept.concept import AIoDConcept
+from database.model.helper_functions import get_asset_by_identifier
 from database.review import Submission, Review, Decision
 from database.session import DbSession
 from database.review import AssetReview
@@ -105,4 +106,24 @@ def bypass_reviewer_publish_everything() -> None:
     """
     with DbSession() as session:
         session.exec(update(AIoDEntryORM).values(status=EntryStatus.PUBLISHED))
+        session.commit()
+
+
+def set_everything_to_draft() -> None:
+    """Set every AIoD entry back to draft.
+    Owners cannot change a published asset, so tests that edit an asset which the test
+    setup published (e.g. through `auto_publish` or `register_asset`) call this first.
+    This function is a *test utility*: the API has no way for an owner to unpublish an asset.
+    """
+    with DbSession() as session:
+        session.exec(update(AIoDEntryORM).values(status=EntryStatus.DRAFT))
+        session.commit()
+
+
+def set_to_draft(*identifiers: str) -> None:
+    """Set only the assets with these identifiers back to draft, see `set_everything_to_draft`."""
+    with DbSession() as session:
+        for identifier in identifiers:
+            _, asset = get_asset_by_identifier(identifier, session)
+            asset.aiod_entry.status = EntryStatus.DRAFT
         session.commit()

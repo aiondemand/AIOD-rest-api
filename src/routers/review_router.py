@@ -25,6 +25,7 @@ from database.review import (
 from database.model.concept.aiod_entry import EntryStatus, AIoDEntryORM
 from database.model.concept.concept import AIoDConcept
 from routers.helper_functions import get_router_by_type
+from routers.link_visibility import hide_unpublished_links
 from database.model.helper_functions import get_asset_type_by_abbreviation
 from dependencies.rate_limiter import check_submission_rate_limit
 from versioning import Version
@@ -77,6 +78,7 @@ def create(url_prefix: str, version: Version) -> APIRouter:
                 deserialized_assets.append(converter(asset))
             else:
                 deserialized_assets.append(asset)
+        hide_unpublished_links(session, deserialized_assets, user)
 
         return SubmissionView(
             identifier=submission.identifier,

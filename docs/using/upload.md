@@ -54,6 +54,8 @@ should look something like this:
 Take a note of the identifier assigned to the asset, as you will need it to request a review in the next step.
 The asset is now in draft mode, which means that other users cannot see it but you can, and you may still edit it.
 To edit the asset, use the `PUT` endpoints for `/ASSET`.
+Make sure the asset is complete and correct before you submit it for review:
+once it is published, you can no longer change it (see [Published Assets](#published-assets)).
 
 Some fields are checked when you send a `POST` or `PUT` request:
 
@@ -214,11 +216,21 @@ You may subsequently edit your asset using `PUT` requests to `/ASSET` to address
 the reviewer feedback, and then request a new review following the regular submission
 process.
 
-### Editing a Published Asset
-A review only covers the version of the asset that the reviewer saw. When you edit a published
-asset, with a `PUT` request to `/ASSET` or by adding or replacing an image, the asset goes back
-to draft status: it is no longer public, and you need to
-[request a review](#requesting-a-review) again before it is published.
+### Published Assets
+A published asset is the version the reviewer accepted, so you can no longer change it.
+A `PUT` request to `/ASSET`, and adding, replacing or deleting an image, return a `403` response
+for a published asset, and nothing is changed. The same applies while the asset is under
+submission.
+
+If a published asset needs a correction, contact the AIoD platform administrators.
+You can still delete your published asset with a `DELETE` request to `/ASSET`.
+
+Links between assets are shown on both assets: when your news sets `is_part_of` to a
+dataset, that dataset shows your news in `has_part` (and likewise for `relevant_resource` and
+`relevant_to`). A link only appears on the other asset once your asset is published, so that a
+published asset only changes through reviewed content. Until then, only you, the people you
+shared your asset with, and platform administrators see it there. A `PUT` request only changes
+the links that you can see.
 
 
 ## Reviewer Process
@@ -250,8 +262,8 @@ The comment may be up to 1800 characters long, so detailed feedback can be given
 
 When reviewing, keep in mind:
 
-  * Your decision covers the version of the asset you see. If the owner edits it later, the
-    asset goes back to draft and is reviewed again.
+  * Once you accept a submission, its assets are public as you saw them: their owners can no
+    longer change them. Only platform administrators can correct them.
   * Check that links, in particular the `content_url` of each distribution, point to where the
     description says. For example, a dataset should link to a data file on a known
     repository, not to an executable on an unknown domain. `GET /ASSET/{identifier}/content`
@@ -260,7 +272,8 @@ When reviewing, keep in mind:
 ## Sharing Access
 By default, items are private when they are in draft or under submission.
 When items are published, they are publicly readable.
-However, you are the only person with the ability to edit or remove them.
+You can edit your items while they are in draft, and remove them unless they are under submission.
+Once they are published, only platform administrators can edit them.
 
 You can allow others to see assets which are still private, or give users administrator
 or write permissions for individual assets. For more information, see the `/assets/permissions`

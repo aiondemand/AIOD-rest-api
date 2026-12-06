@@ -72,7 +72,8 @@ def test_deleted_resource_not_shown_in_indirect_relationship(
         assert response.status_code == HTTPStatus.OK
         pub2_id = response.json()["identifier"]
 
-        response = client.get(f"/publications/{pub1_id}")
+        # As Alice: the link from her draft pub2 is hidden from anyone who cannot see pub2
+        response = client.get(f"/publications/{pub1_id}", headers={"Authorization": "fake token"})
         assert response.status_code == HTTPStatus.OK
         assert pub2_id in response.json()["relevant_to"]
 
@@ -82,7 +83,7 @@ def test_deleted_resource_not_shown_in_indirect_relationship(
         )
         assert response.status_code == HTTPStatus.OK
 
-        response = client.get(f"/publications/{pub1_id}")
+        response = client.get(f"/publications/{pub1_id}", headers={"Authorization": "fake token"})
         assert response.status_code == HTTPStatus.OK
         assert pub2_id not in response.json()["relevant_to"], "Related resources should ignore soft-deleted assets"
 
@@ -105,12 +106,14 @@ def test_related_resources_serialized_with_one_connection(
         assert response.status_code == HTTPStatus.OK
         pub2_id = response.json()["identifier"]
 
-    with single_connection_pool(engine):
-        response = client.get(f"/publications/{pub1_id}")
+    # As Alice, so that the link from her draft pub2 is shown: checking whether it may be shown
+    # must reuse the request's connection as well.
+    with single_connection_pool(engine), logged_in_user(ALICE):
+        response = client.get(f"/publications/{pub1_id}", headers={"Authorization": "fake token"})
         assert response.status_code == HTTPStatus.OK, response.json()
         assert pub2_id in response.json()["relevant_to"]
 
-        response = client.get("/publications")
+        response = client.get("/publications", headers={"Authorization": "fake token"})
         assert response.status_code == HTTPStatus.OK, response.json()
 
 
