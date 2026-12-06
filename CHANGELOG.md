@@ -2,7 +2,7 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
-## Not pushed yet (branch `aiodp-dev-issue-399`)
+## (branch `aiodp-dev-issue-399`)
 
 Size limits on what users send, so that a single user cannot make assets, submissions or requests arbitrarily large. All limits are in the new `[limits]` section of the configuration. None of the assets or submissions on production exceed them.
 
