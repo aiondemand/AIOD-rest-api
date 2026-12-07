@@ -11,6 +11,7 @@ Drafts can no longer be read through the generic endpoints, and the view statist
 - **Drafts can no longer be read through `GET /ai_resources/{identifier}`, `GET /ai_assets/{identifier}` and `GET /agents/{identifier}`.** These generic endpoints now apply the same check as `GET /{assets}/{identifier}`: for a draft or submitted asset they return `401 Unauthorized` without login and `403 Forbidden` for users who may not see it. Before, they returned any asset in full to anyone who knew its identifier. They also hide links from drafts, as the other endpoints do.
 - **`GET /stats/top/{resource_type}` and `GET /stats/top/all` only list published assets that are not deleted.** Views are counted for every asset, including an owner's views of their own draft, so the most viewed identifiers included drafts, and deleted assets kept their place (e.g. only 4 of the top 10 datasets of My Library's "Trending" still existed). The views of a draft count once it is published.
 - Only `GET` requests are counted as views. Before, every request to an asset that answered `200`, such as an owner's `PUT` or `DELETE`, was counted too.
+- `GET /submissions/{identifier}` returns the image files of the submitted assets only with `get_image=true`, like `GET /organisations/{identifier}`. Before, it always returned all of them as base64. ([#757](https://github.com/aiondemand/AIOD-rest-api/issues/757), from [#758](https://github.com/aiondemand/AIOD-rest-api/pull/758))
 
 ### Fixed
 
