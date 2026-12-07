@@ -3,6 +3,7 @@ from starlette.testclient import TestClient
 from database.model.dataset.dataset import Dataset
 from database.model.knowledge_asset.publication import Publication
 from database.session import DbSession
+from tests.testutils.users import bypass_reviewer_publish_everything
 
 
 def test_happy_path(
@@ -17,6 +18,7 @@ def test_happy_path(
         session.add(dataset)
         session.merge(publication)
         session.commit()
+        bypass_reviewer_publish_everything()  # The anonymous GETs below need published assets
 
         response = client.get(f"/ai_assets/{dataset.identifier}")
         assert response.status_code == 200, response.json()

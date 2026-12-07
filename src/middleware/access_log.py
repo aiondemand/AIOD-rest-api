@@ -8,10 +8,13 @@ from middleware.path_parse import parse_asset_from_path
 
 
 class AccessLogMiddleware(BaseHTTPMiddleware):
-    """Write one AssetAccessLog row for any asset route."""
+    """Write one AssetAccessLog row for every GET of an asset route: the views counted by /stats.
+    Other methods, such as an owner's PUT or DELETE, are not views."""
 
     async def dispatch(self, request: Request, call_next):
         response: Response = await call_next(request)
+        if request.method != "GET":
+            return response
 
         parsed = parse_asset_from_path(request.url.path)
         if parsed:

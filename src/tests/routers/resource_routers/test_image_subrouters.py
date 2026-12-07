@@ -181,7 +181,7 @@ def test_get_image(
             headers={"Authorization": "Fake token"},
         )
 
-
+    bypass_reviewer_publish_everything()  # So that the anonymous GET below can see the images
     response = client.get(
         f"/{name}s/{identifier}/image"
     )
@@ -197,7 +197,7 @@ def test_get_image_non_existent(
         resource_pair,
     ):
     name, resource = resource_pair
-    identifier = register_asset(resource, status=EntryStatus.DRAFT)
+    identifier = register_asset(resource)  # published, so that anyone can see its images
     response = client.get(
         f"/{name}s/{identifier}/image"
     )

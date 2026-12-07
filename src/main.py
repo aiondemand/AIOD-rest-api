@@ -49,6 +49,7 @@ from routers import (
 )
 from prometheus_fastapi_instrumentator import Instrumentator
 from middleware.access_log import AccessLogMiddleware
+from middleware.body_size import BodySizeLimitMiddleware
 from routers.access_stats_router import create as create_access_stats_router
 from versioning import (
     versions,
@@ -188,6 +189,8 @@ def build_app(*, url_prefix: str = "", version: str = "dev"):
     # Since all traffic goes through the main app, this middleware only
     # needs to be registered with the main app and not the mounted apps.
     main_app.add_middleware(AccessLogMiddleware)
+    # Added last, so it is the outermost middleware: large bodies are rejected before anything else
+    main_app.add_middleware(BodySizeLimitMiddleware)
 
     for app, _ in versioned_apps:
         main_app.mount(f"/{app.version}", app)

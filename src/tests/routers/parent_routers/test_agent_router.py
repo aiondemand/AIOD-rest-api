@@ -5,6 +5,7 @@ from starlette.testclient import TestClient
 from database.model.agent.organisation import Organisation
 from database.model.agent.person import Person
 from database.session import DbSession
+from tests.testutils.users import bypass_reviewer_publish_everything
 
 
 def test_happy_path(
@@ -22,6 +23,7 @@ def test_happy_path(
         session.add(organisation)
         session.merge(person)
         session.commit()
+        bypass_reviewer_publish_everything()  # The anonymous GETs below need published assets
 
         response = client.get(f"/agents/{organisation.identifier}")
         assert response.status_code == 200, response.json()
@@ -53,6 +55,7 @@ def test_ignore_deleted(
         session.add(organisation)
         session.merge(person)
         session.commit()
+        bypass_reviewer_publish_everything()  # The anonymous GETs below need published assets
 
         response = client.get(f"/agents/{organisation.identifier}")
         assert response.status_code == 404, response.json()

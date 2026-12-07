@@ -1,9 +1,11 @@
+import copy
 import dataclasses
 from enum import StrEnum, auto
 from typing import Callable, TypeVar, Generic
 
-from pydantic import create_model
-from pydantic.fields import FieldInfo
+from pydantic import ConstrainedList, create_model
+from pydantic.fields import FieldInfo, ModelField
+from pydantic.utils import lenient_issubclass
 from sqlmodel import SQLModel
 import tomllib
 from datetime import datetime, timezone
@@ -296,6 +298,20 @@ version_file = CONFIG.get("configuration", {}).get("versions")
 versions = load_version_metadata(default_config_path.parent / version_file)
 
 
+def _field_definition(model_field: ModelField) -> tuple[type, FieldInfo]:
+    """The (annotation, Field) to define `model_field` again on a new model.
+
+    Pydantic turns a list with `max_items` into a constrained list type, which already enforces
+    (and documents) the maximum. Defining it again with the same `max_items` on the Field would
+    be rejected as an unenforced constraint, so the Field is copied without it.
+    """
+    annotation, field_info = model_field.annotation, model_field.field_info
+    if lenient_issubclass(annotation, ConstrainedList):
+        field_info = copy.copy(field_info)
+        field_info.min_items = field_info.max_items = None
+    return annotation, field_info
+
+
 def schema_transform(
     original,  # : type[AIoDConcept],
     name: str,
@@ -334,8 +350,7 @@ def schema_transform(
     remove_fields = remove_fields or []
 
     fields = {
-        name: (model_field.annotation, model_field.field_info)
-        for name, model_field in original.__fields__.items()
+        name: _field_definition(model_field) for name, model_field in original.__fields__.items()
     }
     fields.update(add_fields | update_fields)
     new_model = create_model(name, __base__=original.__base__, **fields)

@@ -6,12 +6,13 @@ request.
 """
 
 import functools
-from typing import Type, Tuple, TYPE_CHECKING
+from typing import Type, Tuple, TYPE_CHECKING, get_origin
 
 from pydantic import create_model
 from sqlmodel import SQLModel, Field
 from sqlmodel.main import FieldInfo
 
+from config import LIMITS_CONFIG
 from database.model.annotations import all_annotations
 from database.model.helper_functions import get_relationships
 from database.model.serializers import create_getter_dict
@@ -21,6 +22,8 @@ if TYPE_CHECKING:
     from database.model.concept.concept import AIoDConcept
     from database.model.platform.platform import Platform
     from database.model.relationships import _ResourceRelationship
+
+DEFAULT_MAX_ITEMS = 100  # used if the configuration has no [limits] max_items
 
 
 def _get_field_definitions_read(
@@ -40,22 +43,29 @@ def _get_field_definitions_read(
     }
 
 
+def max_items(field_name: str) -> int:
+    """The maximum number of items of the array field `field_name` in a POST or PUT body."""
+    per_field = LIMITS_CONFIG.get("max_items_per_field", {})
+    return int(per_field.get(field_name, LIMITS_CONFIG.get("max_items", DEFAULT_MAX_ITEMS)))
+
+
 def _get_field_definitions_create(
     resource_class: Type["AIoDConcept"], relationships: dict[str, "_ResourceRelationship"]
 ) -> dict[str, Tuple[Type, FieldInfo]]:
     if not hasattr(resource_class, "RelationshipConfig"):
         return {}
     annotations = all_annotations(resource_class.RelationshipConfig)
-    return {
-        attribute_name: (
-            annotations[attribute_name]
-            if config.class_create is None
-            else config.class_create,  # the type
-            config.field(),  # The Field()
-        )
-        for attribute_name, config in relationships.items()
-        if config.include_in_create
-    }
+    field_definitions = {}
+    for attribute_name, config in relationships.items():
+        if not config.include_in_create:
+            continue
+        type_ = annotations[attribute_name] if config.class_create is None else config.class_create
+        field = config.field()  # a new Field on each call, so it can be changed here
+        if get_origin(type_) is list:
+            # Only on the create class: assets stored with more items can still be read.
+            field.max_items = max_items(attribute_name)
+        field_definitions[attribute_name] = (type_, field)
+    return field_definitions
 
 
 @functools.cache  # For Pydantic 'bug', see note at `resource_read`

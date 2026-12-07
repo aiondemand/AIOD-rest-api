@@ -15,9 +15,9 @@ from database.authorization import user_can_administer, set_permission, Permissi
 from database.session import get_session
 from database.model.helper_functions import get_asset_by_identifier
 from routers.link_visibility import hide_unpublished_links
+from routers.resource_router import raise_if_cannot_read
 from routers.resource_routers import versioned_routers
-from database.model.concept.aiod_entry import EntryStatus
-from database.authorization import user_can_read, PermissionType
+from database.authorization import PermissionType
 from versioning import Version
 
 logger = logging.getLogger(__file__)
@@ -135,17 +135,7 @@ def create(url_prefix: str = "", version: Version = Version.LATEST) -> APIRouter
                 detail=f"No active asset found for identifier '{identifier}'",
             )
 
-        if resource.aiod_entry.status != EntryStatus.PUBLISHED:
-            if user is None:
-                raise HTTPException(
-                    status_code=HTTPStatus.UNAUTHORIZED,
-                    detail="This asset is not published. It requires authentication to access.",
-                )
-            if not user_can_read(user, resource.aiod_entry):
-                raise HTTPException(
-                    status_code=HTTPStatus.FORBIDDEN,
-                    detail="You are not allowed to view this resource.",
-                )
+        raise_if_cannot_read(resource.aiod_entry, user)
 
         for router in versioned_routers.get(version, []):
             if router.resource_class == model_class:

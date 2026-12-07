@@ -59,11 +59,22 @@ once it is published, you can no longer change it (see [Published Assets](#publi
 
 Some fields are checked when you send a `POST` or `PUT` request:
 
+  * A request body may be at most 2 MB. Larger requests are rejected with a `413` response.
+
   * Every `content_url` (in `distribution` and `media`) must be an `http` or `https` url
     with a public host name, and without a username or password in it. Other urls are
     rejected with a `422` response.
   * Every `html` text (e.g., `description.html`) is cleaned: elements and attributes that
     can run code, such as `<script>` or `onerror`, are removed. Formatting is kept.
+  * Every array field (e.g., `keyword`, `alternate_name`, `contact`) may contain at most 100
+    items, and `has_part`, `is_part_of`, `relevant_resource`, `relevant_to` and `distribution`
+    at most 1000. Requests with more items are rejected with a `422` response. The limits are
+    also shown in the request schemas of the API documentation (`maxItems`).
+  * An organisation or project can have at most 10 images uploaded through
+    `/organisations/IDENTIFIER/image` or `/projects/IDENTIFIER/image` (each at most 1 MB).
+    Uploading another one returns a `409` response; replace or delete an image instead.
+    The images of an asset that is not published can only be downloaded by the users who
+    can see the asset.
 
 ### Contact Metadata
 
@@ -96,6 +107,8 @@ and may include a comment to the reviewer of up to 256 characters in the body of
 `POST` request, this should generally not be necessary but may be useful to provide
 some clarification. You may supply more than one asset identifier at once,
 these assets will then be accepted and rejected together.
+A submission contains at least 1 and at most 10 assets, each listed once; other requests are
+rejected with a `422` response. You can submit at most 10 times per hour.
 
 ```json
 {
@@ -231,6 +244,10 @@ dataset, that dataset shows your news in `has_part` (and likewise for `relevant_
 published asset only changes through reviewed content. Until then, only you, the people you
 shared your asset with, and platform administrators see it there. A `PUT` request only changes
 the links that you can see.
+
+Each of these four fields holds at most 1000 links, including links added by other assets.
+A request that would add a link to an asset that already has 1000 in the matching field is
+rejected with a `409` response, and nothing is stored. Links you already have are not affected.
 
 
 ## Reviewer Process

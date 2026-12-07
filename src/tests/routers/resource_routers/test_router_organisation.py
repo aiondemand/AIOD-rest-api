@@ -309,7 +309,7 @@ def test_organisation_get_image(
             headers={"Authorization": "Fake token"},
         )
 
-
+    bypass_reviewer_publish_everything()  # So that the anonymous GET below can see the images
     response = client.get(
         f"/organisations/{identifier}/image"
     )
@@ -325,7 +325,7 @@ def test_organisation_get_image_non_existent(
     organisation: Organisation,
     ):
 
-    identifier = register_asset(organisation, status=EntryStatus.DRAFT)
+    identifier = register_asset(organisation)  # published, so that anyone can see its images
     response = client.get(
         f"/organisations/{identifier}/image"
     )

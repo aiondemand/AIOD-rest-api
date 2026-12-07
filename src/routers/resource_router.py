@@ -32,7 +32,12 @@ from dependencies.sorting import SortingParams, Sorting, SortDirection
 from error_handling import as_http_exception
 from database.model.ai_asset.distribution import Distribution
 from database.model.helper_functions import get_asset_type_by_abbreviation
-from routers.link_visibility import hide_unpublished_links, keep_hidden_links
+from dependencies.rate_limiter import check_submission_rate_limit
+from routers.link_visibility import (
+    hide_unpublished_links,
+    keep_hidden_links,
+    raise_if_links_are_full,
+)
 from routers.untrusted_content import check_untrusted_content
 from versioning import Version, VersionedResource
 
@@ -268,17 +273,7 @@ class ResourceRouter(abc.ABC):
                     for media_obj in resource.media:
                         media_obj.binary_blob = None
 
-                if resource.aiod_entry.status != EntryStatus.PUBLISHED:
-                    if user is None:
-                        raise HTTPException(
-                            status_code=HTTPStatus.UNAUTHORIZED,
-                            detail="This asset is not published. It requires authentication to access.",  # noqa: E501
-                        )
-                    if not user_can_read(user, resource.aiod_entry):
-                        raise HTTPException(
-                            status_code=HTTPStatus.FORBIDDEN,
-                            detail="You are not allowed to view this resource.",
-                        )
+                raise_if_cannot_read(resource.aiod_entry, user)
 
                 if schema != "aiod":
                     return self.schema_converters[schema].convert(session, resource)
@@ -502,6 +497,7 @@ class ResourceRouter(abc.ABC):
             try:
                 with DbSession() as session:
                     try:
+                        raise_if_links_are_full(session, None, resource_create)
                         resource = self.create_resource(session, resource_create, user)
 
                         register_user(user, session)
@@ -586,6 +582,7 @@ class ResourceRouter(abc.ABC):
 
                     raise_if_not_editable(resource, user, self.resource_name_plural)
                     keep_hidden_links(session, resource, resource_create_instance, user)
+                    raise_if_links_are_full(session, resource, resource_create_instance)
                     # TODO: Versioning, probably need to change the Create instance into
                     # ORM object and then do the updates so they are of the same schema.
                     for attribute_name in resource.schema()["properties"]:
@@ -666,6 +663,7 @@ class ResourceRouter(abc.ABC):
             identifier: str,
             submission: SubmissionCreateV2 | None = None,
             user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
+            _rate_check: None = Depends(check_submission_rate_limit),  # noqa: B008
         ):
             self._raise_if_identifier_is_wrong_type(identifier)
             with DbSession() as session:
@@ -929,6 +927,26 @@ def _raise_error_on_invalid_schema(possible_schemas, schema):
         raise HTTPException(
             detail=f"Invalid schema {schema}. Expected {' or '.join(possible_schemas)}",
             status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+
+def raise_if_cannot_read(aiod_entry: AIoDEntryORM, user: KeycloakUser | None) -> None:
+    """
+    Raise a 401 or 403 unless the asset is published, or `user` may see it anyway: its owners,
+    the people they shared it with, and platform administrators. Every endpoint that returns
+    an asset by its identifier must call this.
+    """
+    if aiod_entry.status == EntryStatus.PUBLISHED:
+        return
+    if user is None:
+        raise HTTPException(
+            status_code=HTTPStatus.UNAUTHORIZED,
+            detail="This asset is not published. It requires authentication to access.",
+        )
+    if not user_can_read(user, aiod_entry):
+        raise HTTPException(
+            status_code=HTTPStatus.FORBIDDEN,
+            detail="You are not allowed to view this resource.",
         )
 
 

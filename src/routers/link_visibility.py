@@ -13,17 +13,26 @@ a draft therefore appears on a published asset once the draft is accepted.
 Because hidden links are not in the response, a client that sends a GET response back with a PUT
 would remove them. `keep_hidden_links` prevents that: a PUT only changes the links its sender can
 see.
+
+Each of these fields holds at most `max_items` links (1000 by default), whoever adds them: the
+request body limit covers the links an asset sets itself, `raise_if_links_are_full` the links
+other assets add to it.
 """
 
 from collections import defaultdict
+from http import HTTPStatus
 from typing import Any, Iterable
 
+from fastapi import HTTPException
+from sqlalchemy import func, inspect
 from sqlmodel import Session, select
 
 from authentication import KeycloakUser
 from database.authorization import Permission
+from database.model.ai_resource.resource_table import AIResourceORM
 from database.model.concept.aiod_entry import AIoDEntryORM, EntryStatus
 from database.model.helper_functions import get_asset_type_by_abbreviation
+from database.model.resource_read_and_create import max_items
 
 LINK_FIELDS = ("has_part", "is_part_of", "relevant_resource", "relevant_to")
 
@@ -105,3 +114,38 @@ def keep_hidden_links(
         hidden = [i for i in current if i not in visible and i not in requested]
         if hidden:
             setattr(resource_create, field, [*requested, *hidden])
+
+
+def raise_if_links_are_full(session: Session, resource: Any | None, resource_create: Any) -> None:
+    """
+    Raise a 409 if a new link in the POST or PUT body `resource_create` would give the linked
+    asset more links than its field allows. `resource` is the asset before the PUT (None on POST):
+    links it already has are not new, so a PUT can always keep them.
+
+    For example, `is_part_of: [D]` on news N adds N to the `has_part` of dataset D, so it is
+    rejected when D already has the maximum number of links in `has_part`.
+    """
+    ai_resource = getattr(resource, "ai_resource_identifier", None)
+    full = []
+    for field in LINK_FIELDS:
+        requested = getattr(resource_create, field, None)
+        if not requested:
+            continue
+        current = {linked.identifier for linked in getattr(ai_resource, field, [])}
+        new = set(requested) - current
+        if not new:
+            continue
+        relationship = inspect(AIResourceORM).relationships[field]
+        ((_, target_column),) = relationship.secondary_synchronize_pairs
+        # The rows with the linked asset in the target column are the links of its reverse field
+        reverse_field = relationship.back_populates
+        maximum = max_items(reverse_field)
+        counts = select(target_column, func.count()).where(target_column.in_(new))
+        for identifier, count in session.execute(counts.group_by(target_column)):
+            if count >= maximum:
+                full.append(
+                    f"Cannot link to {identifier}: it already has the maximum of {maximum} "
+                    f"links in {reverse_field}."
+                )
+    if full:
+        raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=" ".join(sorted(full)))
