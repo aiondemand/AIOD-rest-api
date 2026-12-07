@@ -11,7 +11,12 @@ from starlette.testclient import TestClient
 from database.model.agent.organisation import Organisation
 from database.model.agent.person import Person
 from database.session import DbSession, EngineSingleton
-from tests.testutils.users import register_asset, ALICE, logged_in_user
+from tests.testutils.users import (
+    register_asset,
+    ALICE,
+    logged_in_user,
+    bypass_reviewer_publish_everything,
+)
 
 
 @contextmanager
@@ -41,6 +46,7 @@ def test_happy_path(
         session.add(organisation)
         session.merge(person)
         session.commit()
+        bypass_reviewer_publish_everything()  # The anonymous GETs below need published assets
 
         response = client.get(f"/ai_resources/{organisation.identifier}")
         assert response.status_code == 200, response.json()

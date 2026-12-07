@@ -4,7 +4,7 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 
 ## (branch `aiodp-dev-issue-399`)
 
-Size limits on what users send, so that a single user cannot make assets, submissions or requests arbitrarily large. All limits are in the new `[limits]` section of the configuration. None of the assets or submissions on production exceed them.
+Size limits on what users send, so that a single user cannot make assets, submissions or requests arbitrarily large. All limits are in the new `[limits]` section of the configuration. None of the assets or submissions on production exceed them. Also, drafts can no longer be read through the generic endpoints, and the view statistics no longer list drafts or deleted assets.
 
 ### Changed
 
@@ -16,6 +16,14 @@ Size limits on what users send, so that a single user cannot make assets, submis
 - **A request body is at most 2 MB.** Larger requests are rejected with `413 Request Entity Too Large` before they are read: at once when `Content-Length` is larger, and as soon as the limit is passed for chunked requests (`[limits] max_request_bytes`). Before, the API read a body of any size into memory before checking it. An uploaded image is now also read only up to its 1 MB limit.
 - The log message of a rejected request contains at most the first 1000 characters of its body, and no bytes of uploaded files. It is only built when it is logged: before, every `4xx` response copied and re-encoded the whole body, even with debug logging off.
 - **An asset can receive at most 1000 links per link field from other assets.** `has_part`/`is_part_of` and `relevant_resource`/`relevant_to` are shown on both linked assets, so many assets could each add a link to the same asset without limit. A `POST` or `PUT` that adds a link to an asset whose matching field already has 1000 links (the `max_items` of that field) now returns `409 Conflict`, and nothing is stored. Links an asset already has can always be kept. Hidden links from drafts count too, since they are still stored and loaded. The most links any asset has on production is 526.
+- **Drafts can no longer be read through `GET /ai_resources/{identifier}`, `GET /ai_assets/{identifier}` and `GET /agents/{identifier}`.** These generic endpoints now apply the same check as `GET /{assets}/{identifier}`: for a draft or submitted asset they return `401 Unauthorized` without login and `403 Forbidden` for users who may not see it. Before, they returned any asset in full to anyone who knew its identifier. They also hide links from drafts, as the other endpoints do.
+- **`GET /stats/top/{resource_type}` and `GET /stats/top/all` only list published assets that are not deleted.** Views are counted for every asset, including an owner's views of their own draft, so the most viewed identifiers included drafts, and deleted assets kept their place (e.g. only 4 of the top 10 datasets of My Library's "Trending" still existed). The views of a draft count once it is published.
+- Only `GET` requests are counted as views. Before, every request to an asset that answered `200`, such as an owner's `PUT` or `DELETE`, was counted too.
+
+### Fixed
+
+- `GET /stats/top/all` always returned an empty list, because `GET /stats/top/{resource_type}` also matched it, with `all` as the resource type.
+- `GET /ai_resources/{identifier}` and the other generic endpoints raised an unhandled error instead of the intended `500` message when an asset's parent existed but the asset itself did not.
 
 ### Internal
 

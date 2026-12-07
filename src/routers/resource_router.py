@@ -273,17 +273,7 @@ class ResourceRouter(abc.ABC):
                     for media_obj in resource.media:
                         media_obj.binary_blob = None
 
-                if resource.aiod_entry.status != EntryStatus.PUBLISHED:
-                    if user is None:
-                        raise HTTPException(
-                            status_code=HTTPStatus.UNAUTHORIZED,
-                            detail="This asset is not published. It requires authentication to access.",  # noqa: E501
-                        )
-                    if not user_can_read(user, resource.aiod_entry):
-                        raise HTTPException(
-                            status_code=HTTPStatus.FORBIDDEN,
-                            detail="You are not allowed to view this resource.",
-                        )
+                raise_if_cannot_read(resource.aiod_entry, user)
 
                 if schema != "aiod":
                     return self.schema_converters[schema].convert(session, resource)
@@ -937,6 +927,26 @@ def _raise_error_on_invalid_schema(possible_schemas, schema):
         raise HTTPException(
             detail=f"Invalid schema {schema}. Expected {' or '.join(possible_schemas)}",
             status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+
+def raise_if_cannot_read(aiod_entry: AIoDEntryORM, user: KeycloakUser | None) -> None:
+    """
+    Raise a 401 or 403 unless the asset is published, or `user` may see it anyway: its owners,
+    the people they shared it with, and platform administrators. Every endpoint that returns
+    an asset by its identifier must call this.
+    """
+    if aiod_entry.status == EntryStatus.PUBLISHED:
+        return
+    if user is None:
+        raise HTTPException(
+            status_code=HTTPStatus.UNAUTHORIZED,
+            detail="This asset is not published. It requires authentication to access.",
+        )
+    if not user_can_read(user, aiod_entry):
+        raise HTTPException(
+            status_code=HTTPStatus.FORBIDDEN,
+            detail="You are not allowed to view this resource.",
         )
 
 

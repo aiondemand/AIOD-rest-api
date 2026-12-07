@@ -1,6 +1,6 @@
 from database.model.agent.organisation import Organisation, organisation_versions
 from dependencies.sorting import SortingParams
-from routers.resource_router import ResourceRouter, raise_if_not_editable
+from routers.resource_router import ResourceRouter, raise_if_cannot_read, raise_if_not_editable
 from fastapi import UploadFile, File, HTTPException, Query, status, APIRouter, Depends
 from http import HTTPStatus
 from sqlmodel import select, Session
@@ -10,10 +10,8 @@ from dependencies.filtering import ResourceFiltersParams
 from dependencies.pagination import PaginationParams
 from database.authorization import (
     user_can_administer,
-    user_can_read,
     user_can_write,
 )
-from database.model.concept.aiod_entry import EntryStatus
 from config import LIMITS_CONFIG
 import datetime
 from error_handling import as_http_exception
@@ -216,18 +214,7 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
         user: KeycloakUser | None = Depends(get_user_or_none),  # noqa: B008
     ):
         org = _get_resource(session, identifier)
-        # The same check as for GET /{resource_name_plural}/{identifier}
-        if org.aiod_entry.status != EntryStatus.PUBLISHED:
-            if user is None:
-                raise HTTPException(
-                    status_code=HTTPStatus.UNAUTHORIZED,
-                    detail="This asset is not published. It requires authentication to access.",
-                )
-            if not user_can_read(user, org.aiod_entry):
-                raise HTTPException(
-                    status_code=HTTPStatus.FORBIDDEN,
-                    detail="You are not allowed to view this resource.",
-                )
+        raise_if_cannot_read(org.aiod_entry, user)
         return [media for media in org.media if media.binary_blob]
 
     @router.delete(  # type: ignore[no-redef]
