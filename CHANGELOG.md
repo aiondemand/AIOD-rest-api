@@ -2,6 +2,21 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
+## (branch `aidp-dev-issues-394-455-460-461-462`)
+
+### Added
+
+- New `date_made_public_after` filter (`yyyy-mm-dd`, inclusive) on `GET /search/{assets}`, like the one on the resource list endpoints. Search results with `get_all=false` now also return `aiod_entry.date_made_public`. The field is new in the search indices: after deploying, run `es_logstash_setup` and restart Logstash once. The setup adds the field to the existing indices, and Logstash fills it in for the assets that are already indexed when it starts. Until then, the filter returns no results.
+- New `date_changed_after` filter (`yyyy-mm-dd`, inclusive) on the resource list endpoints and on `GET /search/{assets}`: the assets that were modified or made public since that date. It is meant for clients that keep a copy of the assets. `date_modified_after` and `date_made_public_after` in one request only return the assets that match both, so an asset that was edited on Monday and approved on Thursday is not in the result for Wednesday; a client had to send two requests and merge them.
+
+### Fixed
+
+- `date_made_public` is only set by the first approval of an asset. It was documented as set once, but every approval overwrote it. No asset is affected: at the moment an asset cannot be approved twice.
+
+### Documentation
+
+- The Elasticsearch guide explains how to add a field to all search indices.
+
 ## 2026-12-07 16:53 (UTC+02:00)
 
 Drafts can no longer be read through the generic endpoints, and the view statistics no longer list drafts or deleted assets. There are also size limits on what users send, so that a single user cannot make assets, submissions or requests arbitrarily large. All limits are in the new `[limits]` section of the configuration. None of the assets or submissions on production exceed them.

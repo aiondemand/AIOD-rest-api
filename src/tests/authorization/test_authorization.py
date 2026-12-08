@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+from datetime import datetime, timedelta, UTC
 from http import HTTPStatus
 from typing import Callable
 from unittest.mock import Mock
@@ -28,6 +28,7 @@ from tests.testutils.users import (
     logged_in_user,
     register_asset,
     kc_user_with_roles,
+    set_to_draft,
 )
 from versioning import Version
 
@@ -553,6 +554,74 @@ def test_approval_sets_date_made_public(publication, client):
     assert response.json() == [], "The approval does not change date_modified."
     response = client.get("/publications", params={"date_made_public_after": today})
     assert [p["identifier"] for p in response.json()] == [identifier]
+
+
+def test_date_changed_after_returns_modified_or_made_public(publication_factory, client):
+    """A client that keeps a copy of the assets needs the assets that were modified *or* made
+    public since its last sync. The two separate filters together only return those that were
+    both."""
+    old = datetime(2020, 1, 1, tzinfo=UTC)
+    now = datetime.now(UTC)
+
+    def published(date_modified: datetime, date_made_public: datetime | None) -> str:
+        asset = publication_factory()
+        asset.aiod_entry = AIoDEntryORM(
+            date_modified=date_modified, date_made_public=date_made_public
+        )
+        return register_asset(asset, owner=ALICE, status=EntryStatus.PUBLISHED)
+
+    corrected = published(date_modified=now, date_made_public=old)
+    approved = published(date_modified=old, date_made_public=now)
+    new = published(date_modified=now, date_made_public=now)
+    published(date_modified=old, date_made_public=old)  # unchanged
+    published(date_modified=old, date_made_public=None)  # unchanged, published without a review
+    without_review = published(date_modified=now, date_made_public=None)
+
+    def listed(**filters: str) -> set[str]:
+        response = client.get("/publications", params=filters)
+        assert response.status_code == HTTPStatus.OK, response.json()
+        return {publication["identifier"] for publication in response.json()}
+
+    today = now.strftime("%Y-%m-%d")
+    assert listed(date_modified_after=today) == {corrected, new, without_review}
+    assert listed(date_made_public_after=today) == {approved, new}
+    assert listed(date_modified_after=today, date_made_public_after=today) == {new}
+    assert listed(date_changed_after=today) == {corrected, approved, new, without_review}
+    tomorrow = (now + timedelta(days=1)).strftime("%Y-%m-%d")
+    assert listed(date_changed_after=tomorrow) == set()
+
+
+def test_date_made_public_is_set_once(publication, client):
+    """A second approval keeps the date of the first. The API has no way to unpublish an asset,
+    so the test sets it back to draft itself."""
+    # Not Alice: the other tests in this file use up her submissions (rate limit).
+    owner = KeycloakUser("Carol", set(), "carol000-0000-0000-0000-000000000000")
+    identifier = register_asset(publication, owner=owner, status=EntryStatus.SUBMITTED)
+    _register_user_in_db(REVIEWER)
+    headers = {"Authorization": "Fake token"}
+
+    def accept(submission_identifier: int) -> str:
+        with logged_in_user(REVIEWER):
+            response = client.post(
+                "/reviews",
+                json={"submission_identifier": submission_identifier, "decision": "accepted"},
+                headers=headers,
+            )
+            assert response.status_code == HTTPStatus.OK, response.json()
+        response = client.get(f"/publications/{identifier}")
+        assert response.status_code == HTTPStatus.OK, response.json()
+        return response.json()["aiod_entry"]["date_made_public"]
+
+    first = accept(1)
+    assert first is not None
+
+    set_to_draft(identifier)
+    with logged_in_user(owner):
+        response = client.post(
+            "/submissions", json={"asset_identifiers": [identifier]}, headers=headers
+        )
+        assert response.status_code == HTTPStatus.OK, response.json()
+    assert accept(response.json()["submission_identifier"]) == first
 
 
 def test_reviewer_can_reject_submission(publication, client):

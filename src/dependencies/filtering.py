@@ -27,6 +27,15 @@ class ResourceFilters(BaseModel):
             default=None,
         )
     )
+    date_changed_after: datetime.date | None = Field(
+        Query(
+            description="Get only resources that were modified or made public after this date "
+            "(yyyy-mm-dd, inclusive). Use this filter to keep a copy of the resources up to "
+            "date: `date_modified_after` and `date_made_public_after` together only return "
+            "the resources that match both.",
+            default=None,
+        )
+    )
 
 
 ResourceFiltersParams = Annotated[ResourceFilters, Depends(ResourceFilters)]

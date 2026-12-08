@@ -139,6 +139,26 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
                     examples=["2023-01-01"],
                 ),
             ] = None,
+            date_made_public_after: Annotated[
+                str | None,
+                Query(
+                    description="Search for resources made public (PUBLISHED) after this date "
+                    "(yyyy-mm-dd, inclusive).",
+                    pattern="[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]",
+                    examples=["2023-01-01"],
+                ),
+            ] = None,
+            date_changed_after: Annotated[
+                str | None,
+                Query(
+                    description="Search for resources that were modified or made public after "
+                    "this date (yyyy-mm-dd, inclusive). `date_modified_after` and "
+                    "`date_made_public_after` together only return the resources that match "
+                    "both.",
+                    pattern="[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]",
+                    examples=["2023-01-01"],
+                ),
+            ] = None,
             sort_by_id: Annotated[
                 bool,
                 Query(
@@ -192,6 +212,17 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
                 if date_modified_before:
                     date_range["lt"] = date_modified_before
                 must_clause.append({"range": {"date_modified": date_range}})
+            if date_made_public_after:
+                date_range = {"gte": date_made_public_after}
+                must_clause.append({"range": {"date_made_public": date_range}})
+            if date_changed_after:
+                # Modified or made public, like `date_changed_after` of the resource lists.
+                date_range = {"gte": date_changed_after}
+                changed = [
+                    {"range": {"date_modified": date_range}},
+                    {"range": {"date_made_public": date_range}},
+                ]
+                must_clause.append({"bool": {"should": changed, "minimum_should_match": 1}})
             if must_clause:
                 query["bool"]["must"] = must_clause
             sort: dict[str, str | dict[str, str]] = {}
@@ -263,6 +294,8 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
         resource = read_class(**kwargs)
         resource.aiod_entry = AIoDEntryRead(
             date_modified=resource_dict["date_modified"],
+            # Missing in documents that were indexed before the field was added to the index.
+            date_made_public=resource_dict.get("date_made_public"),
             # ES should only ever index PUBLISHED assets, so we can set it directly.
             status=resource_dict.get("status", EntryStatus.PUBLISHED),
         )

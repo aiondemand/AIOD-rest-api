@@ -54,6 +54,15 @@ change this. Both take a cron expression with a leading seconds field, e.g. `0 *
 for every five minutes, or `*/5 * * * * *` for every five seconds during local development.
 The files are generated when `es_logstash_setup` runs; restart Logstash afterwards to load them.
 
+### Adding a Field to All Indices
+Fields that every index has, such as `date_modified` and `date_made_public`, are selected in the
+`sql_init.py` and `sql_sync.py` templates and defined in `BASE_MAPPING` in
+`src/setup/es_setup/definitions.py`. An index that already exists keeps its old mapping, so also
+add the new field to `FIELDS_ADDED_TO_BASE_MAPPING` in that file: `es_logstash_setup` adds those
+fields to the existing indices. After deploying, run `es_logstash_setup` and restart Logstash.
+On startup Logstash copies all published assets to the indices again, which fills in the new
+field for the assets that were already indexed.
+
 ### Creating a New Index
 To create a new index for an asset supported in the metadata catalogue REST API, you simply need to create the respective "search router", more on that below.
 

@@ -4,7 +4,7 @@ import logging
 from functools import partial
 from typing import Annotated, Any, Literal, Sequence, Type, TypeVar, Union, Callable, cast
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Path
-from sqlalchemy import and_, func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.sql.operators import is_
 from sqlmodel import SQLModel, Session, select
 
@@ -769,6 +769,14 @@ class ResourceRouter(abc.ABC):
             else True,
             AIoDEntryORM.date_made_public >= resource_filters.date_made_public_after
             if resource_filters.date_made_public_after is not None
+            else True,
+            # The public version of an asset changes when it is modified or made public.
+            # Logstash uses the same rule to find the assets to sync, see sql_sync.py.
+            or_(
+                AIoDEntryORM.date_modified >= resource_filters.date_changed_after,
+                AIoDEntryORM.date_made_public >= resource_filters.date_changed_after,
+            )
+            if resource_filters.date_changed_after is not None
             else True,
             AIoDEntryORM.status == EntryStatus.PUBLISHED,
         )

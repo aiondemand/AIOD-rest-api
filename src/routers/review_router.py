@@ -266,7 +266,8 @@ def _review_resource(
 
         if review.decision == Decision.ACCEPTED:
             new_status = EntryStatus.PUBLISHED
-            aiod_entry.date_made_public = datetime.datetime.now(datetime.UTC)
+            if aiod_entry.date_made_public is None:  # Set once: when it first became public
+                aiod_entry.date_made_public = datetime.datetime.now(datetime.UTC)
         else:
             new_status = EntryStatus.DRAFT
         aiod_entry.status = new_status

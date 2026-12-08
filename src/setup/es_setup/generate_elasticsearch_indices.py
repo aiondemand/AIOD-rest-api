@@ -9,7 +9,7 @@ Launched by the es_logstash_setup container in the docker-compose file.
 import copy
 import logging
 
-from definitions import BASE_MAPPING
+from definitions import BASE_MAPPING, FIELDS_ADDED_TO_BASE_MAPPING
 from routers.search_routers import router_list
 from routers.search_routers.elasticsearch import ElasticsearchSingleton
 from setup_logger import setup_logger
@@ -35,6 +35,9 @@ def main():
 
         # ignore 400 cause by IndexAlreadyExistsException when creating an index
         es_client.indices.create(index=es_index, body=mapping, ignore=400)
+        # An index that already existed keeps its old mapping: add the fields that were added
+        # to BASE_MAPPING since. Adding a field does not change the documents in the index.
+        es_client.indices.put_mapping(index=es_index, properties=FIELDS_ADDED_TO_BASE_MAPPING)
     logging.info("Generating indices completed.")
 
 
