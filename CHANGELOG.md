@@ -2,9 +2,9 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
-## (branch `aiodp-dev-issue-396-and-issue-398`)
+## 2026-12-07 16:53 (UTC+02:00)
 
-Drafts can no longer be read through the generic endpoints, and the view statistics no longer list drafts or deleted assets.
+Drafts can no longer be read through the generic endpoints, and the view statistics no longer list drafts or deleted assets. There are also size limits on what users send, so that a single user cannot make assets, submissions or requests arbitrarily large. All limits are in the new `[limits]` section of the configuration. None of the assets or submissions on production exceed them.
 
 ### Changed
 
@@ -12,18 +12,6 @@ Drafts can no longer be read through the generic endpoints, and the view statist
 - **`GET /stats/top/{resource_type}` and `GET /stats/top/all` only list published assets that are not deleted.** Views are counted for every asset, including an owner's views of their own draft, so the most viewed identifiers included drafts, and deleted assets kept their place (e.g. only 4 of the top 10 datasets of My Library's "Trending" still existed). The views of a draft count once it is published.
 - Only `GET` requests are counted as views. Before, every request to an asset that answered `200`, such as an owner's `PUT` or `DELETE`, was counted too.
 - `GET /submissions/{identifier}` returns the image files of the submitted assets only with `get_image=true`, like `GET /organisations/{identifier}`. Before, it always returned all of them as base64. ([#757](https://github.com/aiondemand/AIOD-rest-api/issues/757), from [#758](https://github.com/aiondemand/AIOD-rest-api/pull/758))
-
-### Fixed
-
-- `GET /stats/top/all` always returned an empty list, because `GET /stats/top/{resource_type}` also matched it, with `all` as the resource type.
-- `GET /ai_resources/{identifier}` and the other generic endpoints raised an unhandled error instead of the intended `500` message when an asset's parent existed but the asset itself did not.
-
-## (branch `aiodp-dev-issue-399`)
-
-Size limits on what users send, so that a single user cannot make assets, submissions or requests arbitrarily large. All limits are in the new `[limits]` section of the configuration. None of the assets or submissions on production exceed them.
-
-### Changed
-
 - **Array fields have a maximum number of items on `POST` and `PUT`.** Every array field of every asset type (e.g. `keyword`, `alternate_name`, `contact`, `media`) accepts at most 100 items, and `has_part`, `is_part_of`, `relevant_resource`, `relevant_to` and `distribution` at most 1000. Requests with more items return `422 Unprocessable Entity`, naming the field. The limits apply to connectors too, can be changed with `[limits]` in the configuration, and are shown as `maxItems` in the request schemas. Responses are not limited, so assets stored with more items can still be read; a `PUT` on such an asset must stay within the limits. No asset on production exceeds them.
 - **A submission contains at most 10 assets.** `POST /submissions` returns `422 Unprocessable Entity` when `asset_identifiers` has more than 10 identifiers (`[limits] max_assets_per_submission`), lists an identifier twice, or is empty. Before, empty submissions and duplicates were accepted, and there was no maximum. The largest submission on production had 4 assets.
 - The deprecated `POST /v2/{assets}/submit/{identifier}` now has the same rate limit as `POST /submissions` (10 submissions per hour, connectors exempt). Before, it had none.
@@ -32,6 +20,11 @@ Size limits on what users send, so that a single user cannot make assets, submis
 - **A request body is at most 2 MB.** Larger requests are rejected with `413 Request Entity Too Large` before they are read: at once when `Content-Length` is larger, and as soon as the limit is passed for chunked requests (`[limits] max_request_bytes`). Before, the API read a body of any size into memory before checking it. An uploaded image is now also read only up to its 1 MB limit.
 - The log message of a rejected request contains at most the first 1000 characters of its body, and no bytes of uploaded files. It is only built when it is logged: before, every `4xx` response copied and re-encoded the whole body, even with debug logging off.
 - **An asset can receive at most 1000 links per link field from other assets.** `has_part`/`is_part_of` and `relevant_resource`/`relevant_to` are shown on both linked assets, so many assets could each add a link to the same asset without limit. A `POST` or `PUT` that adds a link to an asset whose matching field already has 1000 links (the `max_items` of that field) now returns `409 Conflict`, and nothing is stored. Links an asset already has can always be kept. Hidden links from drafts count too, since they are still stored and loaded. The most links any asset has on production is 526.
+
+### Fixed
+
+- `GET /stats/top/all` always returned an empty list, because `GET /stats/top/{resource_type}` also matched it, with `all` as the resource type.
+- `GET /ai_resources/{identifier}` and the other generic endpoints raised an unhandled error instead of the intended `500` message when an asset's parent existed but the asset itself did not.
 
 ### Internal
 
