@@ -16,6 +16,7 @@ from database.model.ai_resource.resource_table import AIResourceORM
 from database.session import DbSession
 
 if TYPE_CHECKING:
+    from database.model.relationships import _ResourceRelationship
     from versioning import Version, VersionedResourceCollection
 
 
@@ -411,7 +412,7 @@ def deserialize_resource_relationships(  # noqa: C901
             and getattr(resource, attribute)
         ):
             deserialize_object_relationship(
-                session, resource, resource_create_instance, attribute, user
+                session, resource, resource_create_instance, attribute, relationship, user
             )
             continue
 
@@ -464,7 +465,12 @@ def deserialize_resource_relationships(  # noqa: C901
 
 
 def deserialize_object_relationship(
-    session, resource, resource_create_instance, attribute, user: KeycloakUser | None = None
+    session,
+    resource,
+    resource_create_instance,
+    attribute,
+    relationship: "_ResourceRelationship",
+    user: KeycloakUser | None = None,
 ):
     """
     In place deserialization of an object relationship (a relationship to an object that is
@@ -475,6 +481,12 @@ def deserialize_object_relationship(
     children = getattr(resource, attribute)
     children_create = getattr(resource_create_instance, attribute)
     if not isinstance(children, list):
+        if children_create is None and relationship.default_factory_orm is None:
+            # A PUT replaces the whole resource: a nested object that is null or left out is
+            # removed. Not for objects the server creates itself, such as the aiod_entry.
+            setattr(resource, attribute, None)
+            session.delete(children)
+            return
         children = [children]
         children_create = [children_create]
     child_class = type(children[0])

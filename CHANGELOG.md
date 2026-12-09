@@ -9,6 +9,10 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 - New `date_made_public_after` filter (`yyyy-mm-dd`, inclusive) on `GET /search/{assets}`, like the one on the resource list endpoints. Search results with `get_all=false` now also return `aiod_entry.date_made_public`. The field is new in the search indices: after deploying, run `es_logstash_setup` and restart Logstash once. The setup adds the field to the existing indices, and Logstash fills it in for the assets that are already indexed when it starts. Until then, the filter returns no results.
 - New `date_changed_after` filter (`yyyy-mm-dd`, inclusive) on the resource list endpoints and on `GET /search/{assets}`: the assets that were modified or made public since that date. It is meant for clients that keep a copy of the assets. `date_modified_after` and `date_made_public_after` in one request only return the assets that match both, so an asset that was edited on Monday and approved on Thursday is not in the result for Wednesday; a client had to send two requests and merge them.
 
+### Changed
+
+- **A `PUT` removes a nested object that is `null` or left out**, like every other field. This applies to `description`, `content`, `size`, `spatial_coverage`, and the `address` and `geo` of a location. Before, the stored object was kept and the API answered `200`: e.g. a contact moved to a new address without coordinates kept the coordinates of the old address, and a description could only be emptied (`{"plain": ""}`), never removed. Sending the object updates it, as before. `aiod_entry` is set by the server and is still kept when it is left out.
+
 ### Fixed
 
 - `date_made_public` is only set by the first approval of an asset. It was documented as set once, but every approval overwrote it. No asset is affected: at the moment an asset cannot be approved twice.
