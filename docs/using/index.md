@@ -46,6 +46,30 @@ import aiod
 aiod.datasets.get_list()
 ```
 
+## Find a dataset and display its details
+
+If you're building a dataset browser, use the catalogue to show a list of datasets and fetch the
+full metadata when a user selects one.
+
+1. Request the first five datasets from the version 2 API.
+
+    ```bash
+    curl --fail --silent --show-error \
+      'https://api.aiod.eu/v2/datasets?offset=0&limit=5'
+    ```
+
+2. Pick a dataset from the JSON response and copy its `identifier`. This is the catalogue's
+   identifier. The `platform_resource_identifier` identifies the dataset on its source platform.
+   Replace `DATASET_ID` with the catalogue identifier in the next request.
+
+    ```bash
+    curl --fail --silent --show-error \
+      'https://api.aiod.eu/v2/datasets/DATASET_ID'
+    ```
+
+Use the returned metadata to populate the dataset's detail view. For example, display its name
+and description alongside the platform it came from.
+
 ## Schema Note: Contact Metadata
 
 Earlier versions of the metadata schema included a `contact_details`
