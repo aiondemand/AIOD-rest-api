@@ -12,10 +12,13 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 ### Changed
 
 - **A `PUT` removes a nested object that is `null` or left out**, like every other field. This applies to `description`, `content`, `size`, `spatial_coverage`, and the `address` and `geo` of a location. Before, the stored object was kept and the API answered `200`: e.g. a contact moved to a new address without coordinates kept the coordinates of the old address, and a description could only be emptied (`{"plain": ""}`), never removed. Sending the object updates it, as before. `aiod_entry` is set by the server and is still kept when it is left out.
+- The `includes_external_reference` URLs of resource bundles can be up to 2000 characters, like `relevant_link`. Before, the limit was 256.
+- `GET /external_resources` is removed. It listed the external references of all resource bundles, including drafts, to anyone. It returns `[]` on production: no resource bundle has external references.
 
 ### Fixed
 
 - `date_made_public` is only set by the first approval of an asset. It was documented as set once, but every approval overwrote it. No asset is affected: at the moment an asset cannot be approved twice.
+- **`relevant_link` and `includes_external_reference` keep the case of URLs.** Before, the API stored them in lowercase, which breaks case-sensitive links: YouTube videos, Google Drive and Docs files, bit.ly links and file paths on GitHub. All 2,242 links on production are lowercase (2026-12-09). They stay lowercase until the asset is saved again with the original link: the database no longer contains their original case. Deployment: run the database migration `a4d81c6e2f97` (`alembic upgrade head`). It changes the empty `external_resource` table only.
 
 ### Documentation
 

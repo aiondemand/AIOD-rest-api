@@ -49,7 +49,7 @@ class ResourceBundle(ResourceBundleBase, AIResource, table=True):  # type: ignor
         includes_external_reference: List[str] = ManyToMany(
             description="External resources (URLs) not in AIoD.",
             _serializer=AttributeSerializer("name"),
-            deserializer=FindByNameDeserializerList(ExternalResource),
+            deserializer=FindByNameDeserializerList(ExternalResource, case_sensitive=True),
             default_factory_pydantic=list,
         )
 
