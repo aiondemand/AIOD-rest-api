@@ -62,9 +62,12 @@ This will start a number of services running within one docker network:
 
 [//]: # (TODO: Make list items link to dedicated pages.)
 These services are described in more detail in their dedicated pages.
-After the previous command was executed successfully, you can navigate to [localhost](http://localhost.com)
+After the previous command was executed successfully, you can navigate to [http://localhost:8000/docs](http://localhost:8000/docs)
 and see the REST API documentation. This should look similar to the [api.aiod.eu](https://api.aiod.eu) page,
 but is connected to your local database and services.
+nginx, which serves the API and Keycloak together on [http://localhost](http://localhost/docs), only starts with the `nginx` profile
+(`./scripts/up.sh nginx`), or when `USE_LOCAL_DEV=true` is set in `override.env`.
+Logging in from the API documentation needs nginx.
 
 ### Starting Connector Services
 --8<-- "./docs/hosting/connectors.md:4:30"

@@ -56,51 +56,173 @@ Without it, it may be very hard for contributors to solve the issue (or may not 
 
 ## Setting up a development environment
 
+These steps run the whole metadata catalogue on your computer with your local code:
+the REST API, its MySQL database, Keycloak for logins, and Elasticsearch with Logstash for `/search`.
+
+### Prerequisites
+
+- [Git](https://git-scm.com/downloads).
+- [Docker](https://docs.docker.com/get-docker/) with Docker Compose 2.21 or higher.
+  The services use about 4.5 GB of memory: on Docker Desktop, give Docker at least 6 GB
+  (Settings → Resources).
+- Python 3.11 or higher, to run the tests and the pre-commit hooks.
+- Free ports on your computer: 80 (nginx), 8000 (REST API), 8080 (Keycloak), 9200 and 9300 (Elasticsearch),
+  and 5001, 5044 and 9600 (Logstash). To use other ports, set the `AIOD_*_PORT` variables of `.env` in your `override.env`.
+
 ### Cloning
-First, make sure you can get the local metadata catalogue up and running by following the ["Hosting" instructions](hosting/index.md).
-During the installation step, use `git` to clone the repository.
-If you have write access to this repository, you can follow the instruction as-is.
-If you do not have write access to this repository, you must [fork it](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo).
-After forking the repository, your clone command will be (substituting `USERNAME` for your GitHub username):
+If you have write access to this repository, clone it:
+
+```commandline
+git clone https://github.com/aiondemand/AIOD-rest-api.git
+cd AIOD-rest-api
+```
+
+If you do not have write access, first [fork it](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo),
+and clone your fork instead (substituting `USERNAME` for your GitHub username):
 
 ```commandline
 git clone https://github.com/USERNAME/AIOD-rest-api.git
 ```
 
+### Configuration
+Create an `override.env` file in the project's root directory. It overrides `.env` and is not committed.
+
+```.env
+# Mount ./src into the containers, and start nginx so the API is served on http://localhost
+USE_LOCAL_DEV=true
+
+# Optional: sync the database to Elasticsearch every 5 seconds instead of every hour,
+# so that /search shows your changes quickly
+LOGSTASH_SYNC_SCHEDULE="*/5 * * * * *"
+LOGSTASH_RM_SCHEDULE="*/5 * * * * *"
+```
+
+Without `USE_LOCAL_DEV=true`, the containers run the code that was copied into the image when it was built,
+and nginx does not start: `http://localhost` then does not answer, only the API on port 8000 does.
+
+Settings of the REST API itself go in `src/config.override.toml`, which overrides `src/config.default.toml`.
+For example, to restart the API automatically when you save a file:
+
+```toml
+[dev]
+reload = true
+```
+
+### Starting the services
+Build the images, then start the services:
+
+```commandline
+./scripts/build.sh
+./scripts/up.sh
+```
+
+The first start takes a few minutes: the database and the search indices are created, and Keycloak imports its users.
+Check that everything runs with `docker ps`: `apiserver`, `sqlserver`, `keycloak`, `elasticsearch`, `logstash`, `nginx`
+and `deletion` should be "Up". `es_logstash_setup` runs once and then exits.
+
+Then open:
+
+| Address | What it is |
+|---|---|
+| [http://localhost/docs](http://localhost/docs) | The REST API documentation, where you can try every endpoint |
+| [http://localhost:8000/docs](http://localhost:8000/docs) | The same, directly from the API container (without nginx) |
+| [http://localhost/aiod-auth](http://localhost/aiod-auth) | The Keycloak console: username `admin`, password `password` |
+
+To log in on the API documentation page, click "Authorize", go to "OpenIdConnect (OAuth2, password)",
+and use one of these users. They all have the password `password`:
+
+| User | Can |
+|---|---|
+| `user` | Create, edit and submit their own assets |
+| `reviewer` | Also review submissions |
+| `admin` | Also edit and delete every asset |
+
+See ["Authentication"](developer/authentication.md) for details.
+
+To fill the database with example assets, start the services with the `examples` profile:
+
+```commandline
+./scripts/up.sh examples
+```
+
 ### Installing Dependencies
-Always make sure to install your dependencies in a local environment, for example with the built in `venv` module:
+To run the tests and the pre-commit hooks, install the project in a local Python environment,
+for example with the built-in `venv` module:
 
 ```commandline
 python -m venv venv
 source venv/bin/activate
-```
-
-and then install the Python dependencies
-
-```commandline
 python -m pip install -e ".[dev, docs]"
 ```
 
-we install the optional `dev` (developer) and `docs` (documentation) dependencies so that we can
-build documentation and run tests locally.
+The optional `dev` (developer) and `docs` (documentation) dependencies are needed to run the tests
+and to build the documentation.
 
-### Configuration
+### Running the Tests
+From the project's root directory:
 
-It is also generally useful to set add an `override.env` file to the project's root directory with
-the line `USE_LOCAL_DEV=true` added. This will allow utility scripts `./scripts/up.sh` and `./scripts/down.sh`
-to start docker containers in a way that reflects local changes.
+```commandline
+pytest src/tests -n auto
+```
+
+The tests use an SQLite database (configured in `src/tests/.env`), so they do not need the Docker services.
+`-n auto` runs them in parallel.
+Note that SQLite behaves differently from MySQL in a few ways, for example it ignores row locks:
+check changes to queries against the MySQL database of your local services too.
 
 ### Pre-commit
-Finally, configure your [pre-commit](https://pre-commit.com) hooks using `pre-commit install`.
-This will install some hooks to run before a commit can be made, these hooks will run various checks such as a code formatter, linter, file validation, and unit tests.
-These hooks help make sure formatting is more homogeneous across the project, and that no breaking changes are accidentally committed.
+Configure your [pre-commit](https://pre-commit.com) hooks using `pre-commit install`.
+They run before every commit: the `ruff` linter and formatter, a spell check of the documentation,
+and checks of file formats (JSON, TOML, YAML, whitespace, large files).
+They also refuse commits made directly on `main` or `master`: commit on a branch.
+The hooks do not run the tests: run `pytest` yourself before you push.
 
-## Making a Code Changes
+### Building the Documentation
+To see your changes to the documentation as you write them:
+
+```commandline
+mkdocs serve
+```
+
+and open [http://localhost:8000](http://localhost:8000).
+This uses the same port as the REST API: stop the services first, or use another port with `mkdocs serve -a localhost:8001`.
+
+### Day to Day
+
+| Task | Command |
+|---|---|
+| Stop all services | `./scripts/down.sh` |
+| Start them again | `./scripts/up.sh` |
+| Apply a code change (without `reload = true`) | `docker restart apiserver` |
+| See the logs of the API | `docker logs -f apiserver` |
+| Open a MySQL client on the database | `./scripts/database-connect.sh` |
+| Delete all local data and start from scratch | `./scripts/down.sh`, then `./scripts/clean.sh` and `./scripts/up.sh` |
+
+`./scripts/clean.sh` permanently deletes the database, the search index and the Keycloak data in `data/`.
+
+**After pulling new changes:**
+
+1. If `pyproject.toml` changed, rebuild the images with `./scripts/build.sh`, and update your Python environment
+   with `python -m pip install -e ".[dev, docs]"`.
+2. Recreate the containers with `./scripts/down.sh` and `./scripts/up.sh`.
+   Docker reuses stopped containers, so a container that was created before the rebuild keeps running the old image.
+3. If there are new files in `alembic/alembic/versions`, your local database needs the migration:
+   see ["Schema Migration"](developer/schema/migration.md). Starting from scratch with `./scripts/clean.sh` also works,
+   if you do not need your local data.
+
+### Troubleshooting
+
+- **`ModuleNotFoundError` in a container's logs** (e.g. `No module named 'nh3'`): the image is older than the dependencies
+  in `pyproject.toml`. Rebuild with `./scripts/build.sh`, then recreate the containers with `./scripts/down.sh` and `./scripts/up.sh`.
+- **`http://localhost` does not answer**: check that `override.env` contains `USE_LOCAL_DEV=true`, since nginx only starts with it.
+  `http://localhost:8000/docs` works without nginx.
+- **A service stops or restarts by itself**: Docker may be out of memory. Give Docker more memory,
+  or check `docker stats` to see which service uses it.
+- **"port is already allocated"**: another program uses one of the ports above.
+  Stop it, or move the service to another port in `override.env` (e.g. `AIOD_NGINX_PORT=8081`).
+- **An error with a `reference`**: find the details in the logs, see ["Troubleshooting"](developer/troubleshooting.md).
+
+## Making Code Changes
 See the ["Developer Documentation"](developer/index.md) for the technical documentation of this project.
-More to be added.
-
-Note that when using our convenience scripts to launch docker containers (see ["Shorthands"](hosting/index.md#shorthands)),
-local code changes are not mounted to the docker containers unless `USE_LOCAL_DEV` is set to `true`. You should configure this
-variable in your `override.env`.
 
 [//]: # (## Setting up a pull request)

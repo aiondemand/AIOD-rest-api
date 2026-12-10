@@ -14,7 +14,7 @@ For a description of the roles, see ["AIoD Keycloak Roles"](../hosting/authentic
 With the local development configuration, you will only be able to authenticate with keycloak users (OAuth2, password) not by other means.
 You can test authentication by e.g.,:
 
-1. Navigate to the Swagger documentation (https://localhost:8000/docs)
+1. Navigate to the Swagger documentation (http://localhost/docs)
 2. Click `Authorize`
 3. Navigate to "OpenIdConnect (OAuth2, password)" and provide the username and password.
 4. Click `Authorize`
