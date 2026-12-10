@@ -19,6 +19,7 @@ from database.model.concept.aiod_entry import AIoDEntryORM, EntryStatus
 from database.review import Decision, ReviewCreate
 from database.session import DbSession
 from database.model.knowledge_asset.publication import Publication
+from routers.resource_router import lock_entry_for_submission
 from routers.review_router import ListMode
 from tests.testutils.users import (
     ALICE,
@@ -391,6 +392,27 @@ def test_retrieving_single_submission_works(
         queue = client.get(f"/submissions?mode={mode}", headers={"Authorization": "Fake token"})
         assert queue.status_code == HTTPStatus.OK, queue.json()
         assert queue.json()[0]["identifier"] == asset, reason
+
+
+def test_submission_lock_reads_the_committed_status(publication):
+    """A concurrent submission must see the status that another submission committed.
+
+    The lock itself is only enforced by MySQL; SQLite ignores FOR UPDATE.
+    """
+    identifier = register_asset(publication, owner=ALICE, status=EntryStatus.DRAFT)
+    with DbSession() as session:
+        entry = session.get(Publication, identifier).aiod_entry
+        assert entry.status == EntryStatus.DRAFT
+
+        with DbSession() as concurrent_session:
+            concurrent_session.get(Publication, identifier).aiod_entry.status = (
+                EntryStatus.SUBMITTED
+            )
+            concurrent_session.commit()
+
+        assert entry.status == EntryStatus.DRAFT, "The session still has the old status"
+        lock_entry_for_submission(session, entry)
+        assert entry.status == EntryStatus.SUBMITTED
 
 
 def test_user_can_retract_assets(client, publication):

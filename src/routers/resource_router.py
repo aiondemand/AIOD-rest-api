@@ -668,6 +668,7 @@ class ResourceRouter(abc.ABC):
             self._raise_if_identifier_is_wrong_type(identifier)
             with DbSession() as session:
                 resource = self._retrieve_resource(identifier=identifier, session=session)  # type: ignore
+                lock_entry_for_submission(session, resource.aiod_entry)
 
                 if not resource.aiod_entry.status == EntryStatus.DRAFT:
                     msg = (
@@ -956,6 +957,18 @@ def raise_if_cannot_read(aiod_entry: AIoDEntryORM, user: KeycloakUser | None) ->
             status_code=HTTPStatus.FORBIDDEN,
             detail="You are not allowed to view this resource.",
         )
+
+
+def lock_entry_for_submission(session: Session, aiod_entry: AIoDEntryORM) -> None:
+    """
+    Read the entry again with a row lock, before its status is checked for a submission.
+
+    Two submissions of the same asset at the same time would otherwise both read DRAFT and put
+    the asset in two pending submissions. With the lock, the second waits until the first is
+    committed and reads SUBMITTED. A locking read also sees rows that were committed after this
+    transaction started, which a regular read does not. The lock is released on commit.
+    """
+    session.refresh(aiod_entry, with_for_update=True)
 
 
 def raise_if_not_editable(resource: Any, user: KeycloakUser, resource_name_plural: str) -> None:

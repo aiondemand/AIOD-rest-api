@@ -25,6 +25,7 @@ from database.review import (
 from database.model.concept.aiod_entry import EntryStatus, AIoDEntryORM
 from database.model.concept.concept import AIoDConcept
 from routers.helper_functions import get_router_by_type
+from routers.resource_router import lock_entry_for_submission
 from routers.link_visibility import hide_unpublished_links
 from database.model.helper_functions import get_asset_type_by_abbreviation
 from dependencies.rate_limiter import check_submission_rate_limit
@@ -199,9 +200,12 @@ def _submit_resource(
             requestee_identifier=user._subject_identifier,
             comment=submission.comment,
         )
-        for identifier, asset_type in id_to_type.items():
+        # Lock the assets in a fixed order: concurrent submissions of the same assets in a
+        # different order would deadlock while waiting for each other's locks.
+        for identifier, asset_type in sorted(id_to_type.items()):
             router = get_router_by_type()[cast(type[AIoDConcept], asset_type)]
             resource = router._retrieve_resource(identifier=identifier, session=session)  # type: ignore
+            lock_entry_for_submission(session, resource.aiod_entry)
 
             if not resource.aiod_entry.status == EntryStatus.DRAFT:
                 msg = (
