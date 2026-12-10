@@ -5,6 +5,7 @@ TEMPLATE_SQL_SYNC = """SELECT
     text.plain as 'description_plain',
     text.html as 'description_html',
     aiod_entry.date_modified as 'date_modified',
+    aiod_entry.date_made_public as 'date_made_public',
     GREATEST(aiod_entry.date_modified, COALESCE(aiod_entry.date_made_public, \
 aiod_entry.date_modified)) as 'date_synced'{{extra_fields}}{{linked_fields}}
 FROM aiod.{{entity_name}}

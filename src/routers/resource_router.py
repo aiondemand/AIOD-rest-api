@@ -4,7 +4,7 @@ import logging
 from functools import partial
 from typing import Annotated, Any, Literal, Sequence, Type, TypeVar, Union, Callable, cast
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Path
-from sqlalchemy import and_, func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.sql.operators import is_
 from sqlmodel import SQLModel, Session, select
 
@@ -668,6 +668,7 @@ class ResourceRouter(abc.ABC):
             self._raise_if_identifier_is_wrong_type(identifier)
             with DbSession() as session:
                 resource = self._retrieve_resource(identifier=identifier, session=session)  # type: ignore
+                lock_entry_for_submission(session, resource.aiod_entry)
 
                 if not resource.aiod_entry.status == EntryStatus.DRAFT:
                     msg = (
@@ -769,6 +770,14 @@ class ResourceRouter(abc.ABC):
             else True,
             AIoDEntryORM.date_made_public >= resource_filters.date_made_public_after
             if resource_filters.date_made_public_after is not None
+            else True,
+            # The public version of an asset changes when it is modified or made public.
+            # Logstash uses the same rule to find the assets to sync, see sql_sync.py.
+            or_(
+                AIoDEntryORM.date_modified >= resource_filters.date_changed_after,
+                AIoDEntryORM.date_made_public >= resource_filters.date_changed_after,
+            )
+            if resource_filters.date_changed_after is not None
             else True,
             AIoDEntryORM.status == EntryStatus.PUBLISHED,
         )
@@ -948,6 +957,18 @@ def raise_if_cannot_read(aiod_entry: AIoDEntryORM, user: KeycloakUser | None) ->
             status_code=HTTPStatus.FORBIDDEN,
             detail="You are not allowed to view this resource.",
         )
+
+
+def lock_entry_for_submission(session: Session, aiod_entry: AIoDEntryORM) -> None:
+    """
+    Read the entry again with a row lock, before its status is checked for a submission.
+
+    Two submissions of the same asset at the same time would otherwise both read DRAFT and put
+    the asset in two pending submissions. With the lock, the second waits until the first is
+    committed and reads SUBMITTED. A locking read also sees rows that were committed after this
+    transaction started, which a regular read does not. The lock is released on commit.
+    """
+    session.refresh(aiod_entry, with_for_update=True)
 
 
 def raise_if_not_editable(resource: Any, user: KeycloakUser, resource_name_plural: str) -> None:

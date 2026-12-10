@@ -82,3 +82,28 @@ def test_post_invalid_openml_identifier(
         response.json()["detail"][0]["msg"]
         == "An OpenML platform_resource_identifier should be a positive integer."
     )
+
+
+def test_relevant_link_keeps_case(client: TestClient):
+    """URLs may be case sensitive, e.g. the identifier of a YouTube video."""
+    link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    with logged_in_user():
+        response = client.post(
+            "/datasets",
+            json={"name": "dataset", "relevant_link": [link]},
+            headers={"Authorization": "Fake token"},
+        )
+        assert response.status_code == status.HTTP_200_OK, response.json()
+        identifier = response.json()["identifier"]
+        response = client.get(f"/datasets/{identifier}", headers={"Authorization": "Fake token"})
+    assert response.json()["relevant_link"] == [link]
+
+    with logged_in_user():
+        response = client.put(
+            f"/datasets/{identifier}",
+            json={"name": "dataset", "relevant_link": [link.lower()]},
+            headers={"Authorization": "Fake token"},
+        )
+        assert response.status_code == status.HTTP_200_OK, response.json()
+        response = client.get(f"/datasets/{identifier}", headers={"Authorization": "Fake token"})
+    assert response.json()["relevant_link"] == [link.lower()]

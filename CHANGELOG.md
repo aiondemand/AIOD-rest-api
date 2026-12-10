@@ -2,6 +2,30 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
+## (branch `aidp-dev-issues-394-455-460-461-462`)
+
+### Added
+
+- New `date_made_public_after` filter (`yyyy-mm-dd`, inclusive) on `GET /search/{assets}`, like the one on the resource list endpoints. Search results with `get_all=false` now also return `aiod_entry.date_made_public`. The field is new in the search indices: after deploying, run `es_logstash_setup` and restart Logstash once. The setup adds the field to the existing indices, and Logstash fills it in for the assets that are already indexed when it starts. Until then, the filter returns no results.
+- New `date_changed_after` filter (`yyyy-mm-dd`, inclusive) on the resource list endpoints and on `GET /search/{assets}`: the assets that were modified or made public since that date. It is meant for clients that keep a copy of the assets. `date_modified_after` and `date_made_public_after` in one request only return the assets that match both, so an asset that was edited on Monday and approved on Thursday is not in the result for Wednesday; a client had to send two requests and merge them.
+
+### Changed
+
+- **A `PUT` removes a nested object that is `null` or left out**, like every other field. This applies to `description`, `content`, `size`, `spatial_coverage`, and the `address` and `geo` of a location. Before, the stored object was kept and the API answered `200`: e.g. a contact moved to a new address without coordinates kept the coordinates of the old address, and a description could only be emptied (`{"plain": ""}`), never removed. Sending the object updates it, as before. `aiod_entry` is set by the server and is still kept when it is left out.
+- The `includes_external_reference` URLs of resource bundles can be up to 2000 characters, like `relevant_link`. Before, the limit was 256.
+- `GET /external_resources` is removed. It listed the external references of all resource bundles, including drafts, to anyone. It returns `[]` on production: no resource bundle has external references.
+
+### Fixed
+
+- `date_made_public` is only set by the first approval of an asset. It was documented as set once, but every approval overwrote it. No asset is affected: at the moment an asset cannot be approved twice.
+- **`relevant_link` and `includes_external_reference` keep the case of URLs.** Before, the API stored them in lowercase, which breaks case-sensitive links: YouTube videos, Google Drive and Docs files, bit.ly links and file paths on GitHub. All 2,242 links on production are lowercase (2026-12-09). They stay lowercase until the asset is saved again with the original link: the database no longer contains their original case. Deployment: run the database migration `a4d81c6e2f97` (`alembic upgrade head`). It changes the empty `external_resource` table only.
+- `POST /submissions/retract/{identifier}` returns `404 Not Found` for a submission that does not exist. Before, it answered `200 OK` with the error in the body (`{"status_code": 404, "detail": "Submission … not found."}`), so a client could not tell that nothing was retracted.
+- **An asset can no longer be in two pending submissions.** Two submissions of the same asset at the same time (e.g. a double click, or a client that retries) both read the status `draft` before either was saved, so both were accepted. A review decision on one submission then changed the asset again when the other was decided: an accepted asset went back to draft, or edits made after a rejection were published without review. `POST /submissions` and `POST /v2/{assets}/submit/{identifier}` now lock the assets while their status is checked: the second request answers `400 Bad Request`. Two submissions with the same assets in a different order also answer `400` now, instead of `500` (a database deadlock). No asset on staging or production is in two pending submissions (2026-12-10).
+
+### Documentation
+
+- The Elasticsearch guide explains how to add a field to all search indices.
+
 ## 2026-12-07 16:53 (UTC+02:00)
 
 Drafts can no longer be read through the generic endpoints, and the view statistics no longer list drafts or deleted assets. There are also size limits on what users send, so that a single user cannot make assets, submissions or requests arbitrarily large. All limits are in the new `[limits]` section of the configuration. None of the assets or submissions on production exceed them.

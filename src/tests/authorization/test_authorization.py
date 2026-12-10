@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+from datetime import datetime, timedelta, UTC
 from http import HTTPStatus
 from typing import Callable
 from unittest.mock import Mock
@@ -19,6 +19,7 @@ from database.model.concept.aiod_entry import AIoDEntryORM, EntryStatus
 from database.review import Decision, ReviewCreate
 from database.session import DbSession
 from database.model.knowledge_asset.publication import Publication
+from routers.resource_router import lock_entry_for_submission
 from routers.review_router import ListMode
 from tests.testutils.users import (
     ALICE,
@@ -28,6 +29,7 @@ from tests.testutils.users import (
     logged_in_user,
     register_asset,
     kc_user_with_roles,
+    set_to_draft,
 )
 from versioning import Version
 
@@ -392,6 +394,27 @@ def test_retrieving_single_submission_works(
         assert queue.json()[0]["identifier"] == asset, reason
 
 
+def test_submission_lock_reads_the_committed_status(publication):
+    """A concurrent submission must see the status that another submission committed.
+
+    The lock itself is only enforced by MySQL; SQLite ignores FOR UPDATE.
+    """
+    identifier = register_asset(publication, owner=ALICE, status=EntryStatus.DRAFT)
+    with DbSession() as session:
+        entry = session.get(Publication, identifier).aiod_entry
+        assert entry.status == EntryStatus.DRAFT
+
+        with DbSession() as concurrent_session:
+            concurrent_session.get(Publication, identifier).aiod_entry.status = (
+                EntryStatus.SUBMITTED
+            )
+            concurrent_session.commit()
+
+        assert entry.status == EntryStatus.DRAFT, "The session still has the old status"
+        lock_entry_for_submission(session, entry)
+        assert entry.status == EntryStatus.SUBMITTED
+
+
 def test_user_can_retract_assets(client, publication):
     register_asset(publication, owner=ALICE, status=EntryStatus.SUBMITTED)
     with logged_in_user(ALICE):
@@ -413,6 +436,15 @@ def test_other_user_can_not_retract_assets(client, publication):
     with logged_in_user(BOB):
         response = client.post("/submissions/retract/1", headers={"Authorization": "Fake token"})
         assert response.status_code == HTTPStatus.FORBIDDEN, response.json()
+
+
+def test_retract_unknown_submission(client):
+    with logged_in_user(ALICE):
+        response = client.post(
+            "/submissions/retract/999999", headers={"Authorization": "Fake token"}
+        )
+    assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
+    assert response.json()["detail"] == "Submission 999999 not found."
 
 
 def test_user_needs_only_one_asset_to_retract(client, publication_factory):
@@ -553,6 +585,74 @@ def test_approval_sets_date_made_public(publication, client):
     assert response.json() == [], "The approval does not change date_modified."
     response = client.get("/publications", params={"date_made_public_after": today})
     assert [p["identifier"] for p in response.json()] == [identifier]
+
+
+def test_date_changed_after_returns_modified_or_made_public(publication_factory, client):
+    """A client that keeps a copy of the assets needs the assets that were modified *or* made
+    public since its last sync. The two separate filters together only return those that were
+    both."""
+    old = datetime(2020, 1, 1, tzinfo=UTC)
+    now = datetime.now(UTC)
+
+    def published(date_modified: datetime, date_made_public: datetime | None) -> str:
+        asset = publication_factory()
+        asset.aiod_entry = AIoDEntryORM(
+            date_modified=date_modified, date_made_public=date_made_public
+        )
+        return register_asset(asset, owner=ALICE, status=EntryStatus.PUBLISHED)
+
+    corrected = published(date_modified=now, date_made_public=old)
+    approved = published(date_modified=old, date_made_public=now)
+    new = published(date_modified=now, date_made_public=now)
+    published(date_modified=old, date_made_public=old)  # unchanged
+    published(date_modified=old, date_made_public=None)  # unchanged, published without a review
+    without_review = published(date_modified=now, date_made_public=None)
+
+    def listed(**filters: str) -> set[str]:
+        response = client.get("/publications", params=filters)
+        assert response.status_code == HTTPStatus.OK, response.json()
+        return {publication["identifier"] for publication in response.json()}
+
+    today = now.strftime("%Y-%m-%d")
+    assert listed(date_modified_after=today) == {corrected, new, without_review}
+    assert listed(date_made_public_after=today) == {approved, new}
+    assert listed(date_modified_after=today, date_made_public_after=today) == {new}
+    assert listed(date_changed_after=today) == {corrected, approved, new, without_review}
+    tomorrow = (now + timedelta(days=1)).strftime("%Y-%m-%d")
+    assert listed(date_changed_after=tomorrow) == set()
+
+
+def test_date_made_public_is_set_once(publication, client):
+    """A second approval keeps the date of the first. The API has no way to unpublish an asset,
+    so the test sets it back to draft itself."""
+    # Not Alice: the other tests in this file use up her submissions (rate limit).
+    owner = KeycloakUser("Carol", set(), "carol000-0000-0000-0000-000000000000")
+    identifier = register_asset(publication, owner=owner, status=EntryStatus.SUBMITTED)
+    _register_user_in_db(REVIEWER)
+    headers = {"Authorization": "Fake token"}
+
+    def accept(submission_identifier: int) -> str:
+        with logged_in_user(REVIEWER):
+            response = client.post(
+                "/reviews",
+                json={"submission_identifier": submission_identifier, "decision": "accepted"},
+                headers=headers,
+            )
+            assert response.status_code == HTTPStatus.OK, response.json()
+        response = client.get(f"/publications/{identifier}")
+        assert response.status_code == HTTPStatus.OK, response.json()
+        return response.json()["aiod_entry"]["date_made_public"]
+
+    first = accept(1)
+    assert first is not None
+
+    set_to_draft(identifier)
+    with logged_in_user(owner):
+        response = client.post(
+            "/submissions", json={"asset_identifiers": [identifier]}, headers=headers
+        )
+        assert response.status_code == HTTPStatus.OK, response.json()
+    assert accept(response.json()["submission_identifier"]) == first
 
 
 def test_reviewer_can_reject_submission(publication, client):

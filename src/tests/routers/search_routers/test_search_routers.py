@@ -145,13 +145,80 @@ def test_search_bad_offset(client: TestClient, search_router):
     ]
 
 
-def mock_elasticsearch(filename_mock: str, identifier: str = ""):
+def test_search_filters_on_date_made_public(client: TestClient):
+    mocked_elasticsearch = mock_elasticsearch(filename_mock="event_search.json")
+
+    params = {"search_query": "description", "date_made_public_after": "2026-12-02"}
+    response = client.get("/search/events", params=params)
+
+    assert response.status_code == HTTPStatus.OK, response.json()
+    query = mocked_elasticsearch.search.call_args.kwargs["query"]
+    assert query["bool"]["must"] == [{"range": {"date_made_public": {"gte": "2026-12-02"}}}]
+
+
+def test_search_filters_on_date_changed(client: TestClient):
+    """Modified or made public: an asset that matches either of the two dates is found."""
+    mocked_elasticsearch = mock_elasticsearch(filename_mock="event_search.json")
+
+    params = {"search_query": "description", "date_changed_after": "2026-12-02"}
+    response = client.get("/search/events", params=params)
+
+    assert response.status_code == HTTPStatus.OK, response.json()
+    query = mocked_elasticsearch.search.call_args.kwargs["query"]
+    date_range = {"gte": "2026-12-02"}
+    assert query["bool"]["must"] == [
+        {
+            "bool": {
+                "should": [
+                    {"range": {"date_modified": date_range}},
+                    {"range": {"date_made_public": date_range}},
+                ],
+                "minimum_should_match": 1,
+            }
+        }
+    ]
+
+
+@pytest.mark.parametrize("date_filter", ["date_made_public_after", "date_changed_after"])
+def test_search_bad_date(client: TestClient, date_filter: str):
+    mock_elasticsearch(filename_mock="event_search.json")
+
+    params = {"search_query": "description", date_filter: "yesterday"}
+    response = client.get("/search/events", params=params)
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, response.json()
+
+
+def test_search_returns_date_made_public(client: TestClient):
+    """Documents that were indexed before the field was added to the index do not have it."""
+    params = {"search_query": "description", "get_all": False}
+
+    mock_elasticsearch(
+        filename_mock="event_search.json", source={"date_made_public": "2023-09-02T00:00:00.000Z"}
+    )
+    response = client.get("/search/events", params=params)
+    assert response.status_code == HTTPStatus.OK, response.json()
+    aiod_entry = response.json()["resources"][0]["aiod_entry"]
+    assert aiod_entry["date_made_public"] == "2023-09-02T00:00:00+00:00"
+
+    mock_elasticsearch(filename_mock="event_search.json")
+    response = client.get("/search/events", params=params)
+    assert response.status_code == HTTPStatus.OK, response.json()
+    assert response.json()["resources"][0]["aiod_entry"].get("date_made_public") is None
+
+
+def mock_elasticsearch(
+    filename_mock: str, identifier: str = "", source: dict | None = None
+) -> Elasticsearch:
     with open(path_test_resources() / "elasticsearch" / filename_mock, "r") as f:
         mocked_results = json.load(f)
 
     if identifier:
         mocked_results["hits"]["hits"][0]["_source"]["identifier"] = identifier
+    if source:
+        mocked_results["hits"]["hits"][0]["_source"].update(source)
 
     mocked_elasticsearch = Elasticsearch("https://example.com:9200")
     mocked_elasticsearch.search = Mock(return_value=mocked_results)
     ElasticsearchSingleton().patch(mocked_elasticsearch)
+    return mocked_elasticsearch
