@@ -416,6 +416,15 @@ def test_other_user_can_not_retract_assets(client, publication):
         assert response.status_code == HTTPStatus.FORBIDDEN, response.json()
 
 
+def test_retract_unknown_submission(client):
+    with logged_in_user(ALICE):
+        response = client.post(
+            "/submissions/retract/999999", headers={"Authorization": "Fake token"}
+        )
+    assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
+    assert response.json()["detail"] == "Submission 999999 not found."
+
+
 def test_user_needs_only_one_asset_to_retract(client, publication_factory):
     own = register_asset(publication_factory(), owner=ALICE, status=EntryStatus.DRAFT)
     bobs_publication = publication_factory()

@@ -290,7 +290,7 @@ def retract_submission(
     with DbSession() as session:
         submission = session.get(Submission, submission_identifier)
         if submission is None:
-            return HTTPException(
+            raise HTTPException(
                 status_code=HTTPStatus.NOT_FOUND,
                 detail=f"Submission {submission_identifier} not found.",
             )

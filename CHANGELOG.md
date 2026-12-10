@@ -19,6 +19,7 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 
 - `date_made_public` is only set by the first approval of an asset. It was documented as set once, but every approval overwrote it. No asset is affected: at the moment an asset cannot be approved twice.
 - **`relevant_link` and `includes_external_reference` keep the case of URLs.** Before, the API stored them in lowercase, which breaks case-sensitive links: YouTube videos, Google Drive and Docs files, bit.ly links and file paths on GitHub. All 2,242 links on production are lowercase (2026-12-09). They stay lowercase until the asset is saved again with the original link: the database no longer contains their original case. Deployment: run the database migration `a4d81c6e2f97` (`alembic upgrade head`). It changes the empty `external_resource` table only.
+- `POST /submissions/retract/{identifier}` returns `404 Not Found` for a submission that does not exist. Before, it answered `200 OK` with the error in the body (`{"status_code": 404, "detail": "Submission … not found."}`), so a client could not tell that nothing was retracted.
 
 ### Documentation
 
