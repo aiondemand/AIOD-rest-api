@@ -4,8 +4,10 @@
 name: Run Unit Test via Pytest
 
 on:
+  push:
+    branches: ["develop", "aiodp-dev"]
   pull_request:
-    branches: ["develop"]
+    branches: ["develop", "aiodp-dev"]
   # allows to manually start a workflow run from the GitHub UI or using the GitHub API.
   workflow_dispatch:
 
@@ -26,12 +28,12 @@ jobs:
       - name: Disable Git AutoCRLF
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v3
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -44,9 +46,18 @@ jobs:
       - name: Get changed files
         shell: bash
         id: changed-files
+        env:
+          # A pull request is compared with its base branch, a push with the commit before it.
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          CHANGED_FILES=$(git diff --name-only ${{ github.event.pull_request.base.sha }} ${{ github.sha }} | tr '\n' ' ')
-          echo "CHANGED_FILES=${CHANGED_FILES}" >> $GITHUB_ENV
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            # A manual run or the first push of a branch has no commit to compare with:
+            # check the files of the last commit.
+            BASE_SHA="${{ github.sha }}~1"
+          fi
+          # Deleted files are left out: pre-commit cannot check a file that does not exist.
+          CHANGED_FILES=$(git diff --name-only --diff-filter=d "$BASE_SHA" ${{ github.sha }} | tr '\n' ' ')
+          echo "CHANGED_FILES=${CHANGED_FILES}" >> "$GITHUB_ENV"
 
       - name: Print changed files
         shell: bash
