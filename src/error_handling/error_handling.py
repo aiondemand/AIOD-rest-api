@@ -80,6 +80,30 @@ async def http_exception_handler(request, exc):
     return JSONResponse(content, status_code=exc.status_code)
 
 
+UNEXPECTED_ERROR_DETAIL = (
+    "Unexpected error while processing your request. "
+    "Please report the reference to the maintainers."
+)
+
+
+async def unexpected_exception_handler(request, exc: Exception):
+    """For every exception that no other handler takes: the same JSON as other errors, with a
+    reference to the log entry. The response does not contain the exception, which can include
+    internal details; the log has it, with the traceback."""
+    reference = uuid.uuid4().hex
+    log_message = json.dumps(
+        {
+            "reference": reference,
+            "exception": repr(exc),
+            "method": request.scope["method"],
+            "path": request.scope["path"],
+        }
+    )
+    logging.error(log_message, exc_info=exc)
+    error = ErrorSchema(detail=UNEXPECTED_ERROR_DETAIL, reference=reference)
+    return JSONResponse(error.dict(), status_code=HTTPStatus.INTERNAL_SERVER_ERROR)
+
+
 async def validation_exception_handler(request, exc: RequestValidationError):
     reference = uuid.uuid4().hex
 
