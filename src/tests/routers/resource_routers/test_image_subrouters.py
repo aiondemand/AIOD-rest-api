@@ -14,19 +14,19 @@ from routers.resource_routers.organisation_router import ALLOWED_IMAGE_TYPES
 from database.model.concept.aiod_entry import EntryStatus
 
 
-@pytest.fixture(params=[
-    "organisation", "project",
-])
+@pytest.fixture(
+    params=[
+        "organisation",
+        "project",
+    ]
+)
 def resource_pair(request):
     resource_name = request.param
     resource = request.getfixturevalue(request.param)
     return resource_name, resource
 
 
-def test_post_image(
-    client: TestClient,
-    resource_pair
-    ):
+def test_post_image(client: TestClient, resource_pair):
     name, resource = resource_pair
     identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
@@ -42,10 +42,8 @@ def test_post_image(
         )
     assert response.status_code == HTTPStatus.OK, response.json()
 
-def test_post_image_too_large(
-    client: TestClient,
-    resource_pair
-    ):
+
+def test_post_image_too_large(client: TestClient, resource_pair):
     name, resource = resource_pair
     identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
@@ -79,13 +77,16 @@ def test_post_image_incorrect_type(client: TestClient, resource_pair):
         )
 
     assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
-    assert response.json()["detail"] == f"Unsupported file type application/pdf. Allowed image types: {ALLOWED_IMAGE_TYPES}."
+    assert (
+        response.json()["detail"]
+        == f"Unsupported file type application/pdf. Allowed image types: {ALLOWED_IMAGE_TYPES}."
+    )
 
 
 def test_put_image(
-        client: TestClient,
-        resource_pair,
-    ):
+    client: TestClient,
+    resource_pair,
+):
     name, resource = resource_pair
     identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
@@ -109,10 +110,8 @@ def test_put_image(
 
         assert response.status_code == HTTPStatus.OK, response.json()
 
-def test_put_image_non_existent(
-        client: TestClient,
-        resource_pair
-    ):
+
+def test_put_image_non_existent(client: TestClient, resource_pair):
     name, resource = resource_pair
     identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
@@ -120,7 +119,6 @@ def test_put_image_non_existent(
     fake_image.name = "logo.png"
 
     with logged_in_user():
-
         response = client.put(
             f"/{name}s/{identifier}/image",
             params={"name": "LOGO"},
@@ -129,6 +127,25 @@ def test_put_image_non_existent(
         )
         assert response.status_code == HTTPStatus.NOT_FOUND
         assert response.json()["detail"] == "No image with the name 'LOGO' found in the database."
+
+
+@pytest.mark.parametrize("method", ["post", "put"])
+@pytest.mark.parametrize("name", ["organisation", "project"])
+def test_image_of_resource_that_does_not_exist(client: TestClient, name: str, method: str):
+    identifier = f"{name[:3]}_doesnotexist"
+    fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")  # fake PNG bytes
+
+    with logged_in_user():
+        response = getattr(client, method)(
+            f"/{name}s/{identifier}/image",
+            params={"name": "logo"},
+            files={"file": ("logo.png", fake_image, "image/png")},
+            headers={"Authorization": "Fake token"},
+        )
+    assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
+    assert response.json()["detail"] == (
+        f"{name.capitalize()} {identifier} not found in the database."
+    )
 
 
 @pytest.mark.parametrize("get_image", [False, True])
@@ -165,9 +182,9 @@ def test_get_with_and_without_image(client: TestClient, resource_pair, get_image
 
 
 def test_get_image(
-        client: TestClient,
-        resource_pair,
-    ):
+    client: TestClient,
+    resource_pair,
+):
     name, resource = resource_pair
     identifier = register_asset(resource, status=EntryStatus.DRAFT)
 
@@ -182,9 +199,7 @@ def test_get_image(
         )
 
     bypass_reviewer_publish_everything()  # So that the anonymous GET below can see the images
-    response = client.get(
-        f"/{name}s/{identifier}/image"
-    )
+    response = client.get(f"/{name}s/{identifier}/image")
     assert response.status_code == HTTPStatus.OK
     response = response.json()
     assert response[0]["binary_blob"]
@@ -193,22 +208,17 @@ def test_get_image(
 
 
 def test_get_image_non_existent(
-        client: TestClient,
-        resource_pair,
-    ):
+    client: TestClient,
+    resource_pair,
+):
     name, resource = resource_pair
     identifier = register_asset(resource)  # published, so that anyone can see its images
-    response = client.get(
-        f"/{name}s/{identifier}/image"
-    )
+    response = client.get(f"/{name}s/{identifier}/image")
     assert response.status_code == HTTPStatus.OK
     assert response.json() == []
 
 
-def test_delete_image(
-        client: TestClient,
-        resource_pair
-    ):
+def test_delete_image(client: TestClient, resource_pair):
     name, resource = resource_pair
     identifier = register_asset(resource, status=EntryStatus.DRAFT)
     fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")
@@ -237,10 +247,7 @@ def test_delete_image(
         assert "No image with the name" in second_delete_response.json()["detail"]
 
 
-def test_put_without_media_keeps_media(
-        client: TestClient,
-        resource_pair
-):
+def test_put_without_media_keeps_media(client: TestClient, resource_pair):
     name, resource = resource_pair
     resource.media = []
     identifier = register_asset(resource, status=EntryStatus.DRAFT)
@@ -273,10 +280,7 @@ def test_put_without_media_keeps_media(
         assert response.json()["media"], response.json()
 
 
-def test_put_with_media_keeps_media_if_no_new_binary(
-        client: TestClient,
-        resource_pair
-):
+def test_put_with_media_keeps_media_if_no_new_binary(client: TestClient, resource_pair):
     name, resource = resource_pair
     resource.media = []
     identifier = register_asset(resource, status=EntryStatus.DRAFT)
@@ -307,7 +311,9 @@ def test_put_with_media_keeps_media_if_no_new_binary(
             json=org,
             headers={"Authorization": "Fake token"},
         )
-        assert response.status_code == HTTPStatus.BAD_REQUEST, "No new binary may be added through a PUT request"
+        assert response.status_code == HTTPStatus.BAD_REQUEST, (
+            "No new binary may be added through a PUT request"
+        )
 
         org["media"].pop()
         response = client.put(

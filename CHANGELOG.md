@@ -9,6 +9,10 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 - The identifier of `POST /submissions/retract/{submission_identifier}` is an integer, like the one of `GET /submissions/{identifier}`: `/openapi.json` showed it as a string. An identifier that is not a number (e.g. `/submissions/retract/abc`) now answers `422 Unprocessable Entity`, like the `GET`; before, it answered `404 Not Found`, as if the submission did not exist.
 - **An unexpected error answers JSON with a reference**, like every other error: `{"detail": "Unexpected error while processing your request. Please report the reference to the maintainers.", "reference": "…"}`, with status `500`. Before, an exception other than our own errors and validation errors (e.g. an Elasticsearch error in a search, AIOD-452) answered the plain text `Internal Server Error`, without a reference. The API log has an `ERROR` entry with the same reference, the method, the path, the exception and its traceback: search the log for the reference a user reports.
 
+### Fixed
+
+- `POST` and `PUT /organisations/{identifier}/image` and `/projects/{identifier}/image` answer `404 Not Found` for an organisation or project that does not exist. Before, they answered `500 Internal Server Error`: the error handling of these routes failed on the `404`, because the resource it refers to was never found.
+
 ## (branch `aidp-dev-issues-394-455-460-461-462`)
 
 ### Added
