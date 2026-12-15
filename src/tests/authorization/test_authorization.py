@@ -405,9 +405,9 @@ def test_submission_lock_reads_the_committed_status(publication):
         assert entry.status == EntryStatus.DRAFT
 
         with DbSession() as concurrent_session:
-            concurrent_session.get(Publication, identifier).aiod_entry.status = (
-                EntryStatus.SUBMITTED
-            )
+            concurrent_session.get(
+                Publication, identifier
+            ).aiod_entry.status = EntryStatus.SUBMITTED
             concurrent_session.commit()
 
         assert entry.status == EntryStatus.DRAFT, "The session still has the old status"
@@ -445,6 +445,25 @@ def test_retract_unknown_submission(client):
         )
     assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
     assert response.json()["detail"] == "Submission 999999 not found."
+
+
+def test_retract_rejects_identifier_that_is_not_an_integer(client):
+    with logged_in_user(ALICE):
+        response = client.post("/submissions/retract/abc", headers={"Authorization": "Fake token"})
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, response.json()
+
+
+def test_submission_identifier_is_an_integer_in_the_openapi_spec(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    prefix = client.version.prefix
+    retract = paths[f"{prefix}/submissions/retract/{{submission_identifier}}"]["post"]["parameters"]
+    get = paths[f"{prefix}/submissions/{{identifier}}"]["get"]["parameters"]
+    assert {p["name"]: p["schema"]["type"] for p in retract if p["in"] == "path"} == {
+        "submission_identifier": "integer"
+    }
+    assert {p["name"]: p["schema"]["type"] for p in get if p["in"] == "path"} == {
+        "identifier": "integer"
+    }
 
 
 def test_user_needs_only_one_asset_to_retract(client, publication_factory):

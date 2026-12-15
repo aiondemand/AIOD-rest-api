@@ -288,7 +288,7 @@ def _review_resource(
 
 
 def retract_submission(
-    submission_identifier: str,
+    submission_identifier: int,
     user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
 ):
     with DbSession() as session:

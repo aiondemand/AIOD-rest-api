@@ -2,6 +2,12 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
+## (branch `issues-472-473-470-469-465-463`)
+
+### Changed
+
+- The identifier of `POST /submissions/retract/{submission_identifier}` is an integer, like the one of `GET /submissions/{identifier}`: `/openapi.json` showed it as a string. An identifier that is not a number (e.g. `/submissions/retract/abc`) now answers `422 Unprocessable Entity`, like the `GET`; before, it answered `404 Not Found`, as if the submission did not exist.
+
 ## (branch `aidp-dev-issues-394-455-460-461-462`)
 
 ### Added
