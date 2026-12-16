@@ -5,21 +5,11 @@ GET /submissions/{identifier} returns image bytes only on request, like the reso
 import io
 from http import HTTPStatus
 
-import pytest
 from starlette.testclient import TestClient
 
 from database.model.agent.organisation import Organisation
 from database.model.concept.aiod_entry import EntryStatus
-from dependencies.rate_limiter import _submission_timestamps
 from tests.testutils.users import ALICE, REVIEWER, logged_in_user, register_asset
-
-
-@pytest.fixture(autouse=True)
-def _clear_rate_limit_state():
-    """These tests submit; the submission rate limit keeps its state across tests."""
-    _submission_timestamps.clear()
-    yield
-    _submission_timestamps.clear()
 
 
 def _submit_organisation_with_logo(client: TestClient, organisation: Organisation) -> int:

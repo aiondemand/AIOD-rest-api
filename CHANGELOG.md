@@ -13,6 +13,11 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 
 - `POST` and `PUT /organisations/{identifier}/image` and `/projects/{identifier}/image` answer `404 Not Found` for an organisation or project that does not exist. Before, they answered `500 Internal Server Error`: the error handling of these routes failed on the `404`, because the resource it refers to was never found.
 - **An asset can no longer link to itself.** A `PUT` with the asset's own identifier in `has_part`, `is_part_of`, `relevant_resource` or `relevant_to` now answers `422 Unprocessable Entity`, and nothing is changed. Before, it answered `200 OK`, and the asset could list itself on both sides (e.g. in `has_part` and `is_part_of`). Self-links that are already stored are not removed: they stay until the asset is saved without them.
+- `GET /submissions?mode=oldest` sorts by date. Before, it had no sorting, so it was not guaranteed to return the submission that waits the longest. `oldest` and `newest` use the identifier to decide between submissions with the same date.
+
+### Internal
+
+- Tests no longer affect each other: a test that fails inside `logged_in_user` logs the user out, and the submission rate limit is reset before every test. Two tests that sort by date no longer fail when the system clock gives two requests the same time.
 
 ## (branch `aidp-dev-issues-394-455-460-461-462`)
 

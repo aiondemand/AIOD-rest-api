@@ -136,8 +136,12 @@ def _get_single_submission(
     with DbSession() as session:
         has_review = select(1).where(Submission.identifier == Review.submission_identifier).exists()
         submissions = select(Submission).where(~has_review)
+        # The identifier decides between submissions with the same date
+        order = (Submission.request_date, Submission.identifier)
         if which == ListMode.NEWEST:
-            submissions = submissions.order_by(Submission.request_date.desc())  # type: ignore[attr-defined]
+            submissions = submissions.order_by(*(column.desc() for column in order))  # type: ignore[attr-defined]
+        else:
+            submissions = submissions.order_by(*order)
         if from_requestee is not None:
             submissions = submissions.where(Submission.requestee_identifier == from_requestee)
 

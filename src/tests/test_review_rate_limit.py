@@ -27,14 +27,6 @@ def _make_user(
     return KeycloakUser(name=name, roles=roles, _subject_identifier=subject_id)
 
 
-@pytest.fixture(autouse=True)
-def _clear_rate_limit_state():
-    """Ensure a clean rate limiter state for every test."""
-    _submission_timestamps.clear()
-    yield
-    _submission_timestamps.clear()
-
-
 class TestSubmissionRateLimit:
 
     def test_allows_submissions_within_limit(self):

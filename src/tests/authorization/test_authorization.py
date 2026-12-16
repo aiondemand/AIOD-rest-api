@@ -16,7 +16,7 @@ from database.authorization import (
     Permission,
 )
 from database.model.concept.aiod_entry import AIoDEntryORM, EntryStatus
-from database.review import Decision, ReviewCreate
+from database.review import Decision, ReviewCreate, Submission
 from database.session import DbSession
 from database.model.knowledge_asset.publication import Publication
 from routers.resource_router import lock_entry_for_submission
@@ -392,6 +392,34 @@ def test_retrieving_single_submission_works(
         queue = client.get(f"/submissions?mode={mode}", headers={"Authorization": "Fake token"})
         assert queue.status_code == HTTPStatus.OK, queue.json()
         assert queue.json()[0]["identifier"] == asset, reason
+
+
+@pytest.mark.parametrize(
+    ("days", "oldest", "newest"),
+    [
+        ((2, 3, 1), 3, 2),  # The order of the dates differs from the order of the identifiers
+        ((1, 1, 1), 1, 3),  # The identifier decides between submissions with the same date
+    ],
+)
+def test_single_submission_is_selected_by_date(
+    client: TestClient,
+    publication_factory,
+    days: tuple[int, ...],
+    oldest: int,
+    newest: int,
+):
+    for _ in days:
+        register_asset(publication_factory(), owner=ALICE, status=EntryStatus.SUBMITTED)
+    with DbSession() as session:
+        for identifier, day in enumerate(days, start=1):
+            session.get(Submission, identifier).request_date = datetime(2026, 1, day, tzinfo=UTC)
+        session.commit()
+
+    with logged_in_user(REVIEWER):
+        for mode, expected in [(ListMode.OLDEST, oldest), (ListMode.NEWEST, newest)]:
+            queue = client.get(f"/submissions?mode={mode}", headers={"Authorization": "Fake token"})
+            assert queue.status_code == HTTPStatus.OK, queue.json()
+            assert [submission["identifier"] for submission in queue.json()] == [expected], mode
 
 
 def test_submission_lock_reads_the_committed_status(publication):

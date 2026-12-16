@@ -12,18 +12,11 @@ from database.model.concept.aiod_entry import EntryStatus
 from database.model.dataset.dataset import Dataset
 from database.review import MAX_ASSETS_PER_SUBMISSION
 from database.session import DbSession
-from dependencies.rate_limiter import MAX_SUBMISSIONS, _submission_timestamps
+from dependencies.rate_limiter import MAX_SUBMISSIONS
 from tests.testutils.users import logged_in_user
 from versioning import Version
 
 HEADERS = {"Authorization": "Fake token"}
-
-
-@pytest.fixture(autouse=True)
-def _clear_rate_limit_state():
-    _submission_timestamps.clear()
-    yield
-    _submission_timestamps.clear()
 
 
 def _create_drafts(client: TestClient, count: int) -> list[str]:

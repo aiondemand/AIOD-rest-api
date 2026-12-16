@@ -1,4 +1,15 @@
+import pytest
+
 pytest_plugins = ["tests.testutils.default_instances", "tests.testutils.default_sqlalchemy"]
+
+
+@pytest.fixture(autouse=True)
+def reset_submission_rate_limit():
+    """The submission rate limit is kept in memory: without a reset, the submissions of one test
+    count towards the limit of the same user in later tests."""
+    from dependencies.rate_limiter import _submission_timestamps
+
+    _submission_timestamps.clear()
 
 
 def pytest_generate_tests(metafunc):

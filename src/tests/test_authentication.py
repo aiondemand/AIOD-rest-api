@@ -46,6 +46,15 @@ def test_get_user_or_none_leaks_no_information(client):
     assert set(response.json().keys()) == {"name", "roles"}
 
 
+def test_logged_in_user_is_logged_out_after_a_failure():
+    original = keycloak_openid.introspect
+    with pytest.raises(AssertionError):
+        with logged_in_user(ALICE):
+            assert keycloak_openid.introspect is not original
+            raise AssertionError("A test that fails while a user is logged in")
+    assert keycloak_openid.introspect is original
+
+
 @pytest.mark.asyncio
 async def test_inactive_user():
     with MockedKeycloak(type_=TestUserType.inactive) as _:
