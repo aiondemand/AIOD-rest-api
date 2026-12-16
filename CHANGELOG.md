@@ -12,6 +12,7 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 ### Fixed
 
 - `POST` and `PUT /organisations/{identifier}/image` and `/projects/{identifier}/image` answer `404 Not Found` for an organisation or project that does not exist. Before, they answered `500 Internal Server Error`: the error handling of these routes failed on the `404`, because the resource it refers to was never found.
+- **An asset can no longer link to itself.** A `PUT` with the asset's own identifier in `has_part`, `is_part_of`, `relevant_resource` or `relevant_to` now answers `422 Unprocessable Entity`, and nothing is changed. Before, it answered `200 OK`, and the asset could list itself on both sides (e.g. in `has_part` and `is_part_of`). Self-links that are already stored are not removed: they stay until the asset is saved without them.
 
 ## (branch `aidp-dev-issues-394-455-460-461-462`)
 

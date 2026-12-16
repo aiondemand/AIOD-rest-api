@@ -2,6 +2,7 @@
 Tests for links that are shown on both assets (`has_part`/`is_part_of` and
 `relevant_resource`/`relevant_to`). A link is only shown when the other asset is published, or
 when the viewer may see that asset anyway. A PUT does not remove links its sender cannot see.
+An asset cannot link to itself.
 """
 
 from http import HTTPStatus
@@ -10,8 +11,11 @@ import pytest
 from starlette.testclient import TestClient
 
 from authentication import ADMIN_ROLE, KeycloakUser
+from database.model.ai_resource.resource_table import AIResourcePartLink
 from database.model.concept.aiod_entry import EntryStatus
 from database.model.dataset.dataset import Dataset
+from database.session import DbSession
+from routers.link_visibility import LINK_FIELDS
 from tests.testutils.users import (
     ALICE,
     BOB,
@@ -161,3 +165,48 @@ def test_links_between_published_assets_are_shown(client: TestClient, bobs_publi
     bypass_reviewer_publish_everything()
     assert _get(client, f"/datasets/{dataset}")["relevant_to"] == [news]
     assert _get(client, f"/news/{news}")["relevant_resource"] == [dataset]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        ("has_part",),
+        ("is_part_of",),
+        ("relevant_resource",),
+        ("relevant_to",),
+        ("has_part", "is_part_of"),
+        ("relevant_resource", "relevant_to"),
+    ],
+)
+def test_asset_cannot_link_to_itself(client: TestClient, fields: tuple[str, ...]):
+    other = _post_news(client, ALICE, {})
+    news = _post_news(client, ALICE, {})
+
+    body = {"name": "new name", **{field: [other, news] for field in fields}}
+    with logged_in_user(ALICE):
+        response = client.put(f"/news/{news}", json=body, headers=HEADERS)
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, response.json()
+    assert response.json()["detail"] == (
+        f"An asset cannot link to itself: remove {news} from {', '.join(fields)}."
+    )
+    stored = _get(client, f"/news/{news}", ALICE)
+    assert stored["name"] == "news", "nothing is changed"
+    for field in LINK_FIELDS:
+        assert stored[field] == [], "the valid link is not stored either"
+
+
+def test_stored_self_link_can_be_removed(client: TestClient):
+    """Self-links could be stored before they were rejected."""
+    news = _post_news(client, ALICE, {})
+    with DbSession() as session:
+        session.add(AIResourcePartLink(parent_identifier=news, child_identifier=news))
+        session.commit()
+    stored = _get(client, f"/news/{news}", ALICE)
+    assert stored["has_part"] == stored["is_part_of"] == [news]
+
+    with logged_in_user(ALICE):
+        response = client.put(f"/news/{news}", json={"name": "news"}, headers=HEADERS)
+    assert response.status_code == HTTPStatus.OK, response.json()
+    stored = _get(client, f"/news/{news}", ALICE)
+    assert stored["has_part"] == stored["is_part_of"] == []

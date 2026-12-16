@@ -249,6 +249,9 @@ Each of these four fields holds at most 1000 links, including links added by oth
 A request that would add a link to an asset that already has 1000 in the matching field is
 rejected with a `409` response, and nothing is stored. Links you already have are not affected.
 
+An asset cannot link to itself: a `PUT` request with the identifier of the asset in one of its own
+link fields is rejected with a `422` response, and nothing is changed.
+
 
 ## Reviewer Process
 Reviewers are user with a special role assigned in Keycloak.
