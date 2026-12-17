@@ -1,6 +1,8 @@
 import abc
+import logging
 from typing import TypeVar, Generic, Any, Type, Literal, Annotated, TypeAlias, Callable
 
+from elasticsearch import NotFoundError, TransportError
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 from pydantic.generics import GenericModel
@@ -236,9 +238,22 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
             else:
                 sort = {"_score": {"order": "desc"}}
 
-            result = ElasticsearchSingleton().client.search(
-                index=self.es_index, query=query, from_=offset, size=limit, sort=sort
-            )
+            try:
+                result = ElasticsearchSingleton().client.search(
+                    index=self.es_index, query=query, from_=offset, size=limit, sort=sort
+                )
+            except NotFoundError as e:
+                if e.error != "index_not_found_exception":
+                    raise
+                # Logstash creates an index when it indexes the first asset of its type: no
+                # index means that no asset of this type is published (yet).
+                logging.warning(f"Elasticsearch has no index {self.es_index!r}: no results.")
+                result = {"hits": {"total": {"value": 0}, "hits": []}}
+            except TransportError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Search is not available at the moment. Please try again later.",
+                ) from e
             total_hits = result["hits"]["total"]["value"]
             resources: list[read_class] = []  # type: ignore[valid-type]
             if get_all:

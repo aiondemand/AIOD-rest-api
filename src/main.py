@@ -35,6 +35,7 @@ from taxonomies.synchronize_taxonomy import synchronize_taxonomy_from_file
 from triggers import disable_review_process, enable_review_process
 from error_handling.error_handling import (
     http_exception_handler,
+    unhandled_exception_handler,
     validation_exception_handler,
 )
 from routers import (
@@ -180,6 +181,7 @@ def build_app(*, url_prefix: str = "", version: str = "dev"):
         add_routes(app, version=version)
         app.add_exception_handler(HTTPException, http_exception_handler)
         app.add_exception_handler(RequestValidationError, validation_exception_handler)
+        app.add_exception_handler(Exception, unhandled_exception_handler)
         add_deprecation_and_sunset_middleware(app)
         add_version_to_openapi(app)
 

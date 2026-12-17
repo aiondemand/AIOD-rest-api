@@ -59,7 +59,7 @@ async def http_exception_handler(request, exc):
     content = error.dict()
 
     log_level = logging.DEBUG
-    if exc.status_code == HTTPStatus.INTERNAL_SERVER_ERROR:
+    if exc.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
         log_level = logging.WARNING
     # Only read the body and build the message when it is logged: it is dropped otherwise
     if logging.getLogger().isEnabledFor(log_level):
@@ -78,6 +78,30 @@ async def http_exception_handler(request, exc):
         )
         logging.log(log_level, log_message)
     return JSONResponse(content, status_code=exc.status_code)
+
+
+async def unhandled_exception_handler(request, exc: Exception):
+    """Every error that no other handler answers: a 500 as JSON with a reference, like the
+    other errors, so a user's report can be found in the log. The response does not contain
+    the error itself: it can contain internal details."""
+    reference = uuid.uuid4().hex
+    logging.error(
+        json.dumps(
+            {
+                "reference": reference,
+                "exception": f"{exc!r}",
+                "method": request.scope["method"],
+                "path": request.scope["path"],
+            }
+        ),
+        exc_info=exc,
+    )
+    error = ErrorSchema(
+        detail="Unexpected error while processing your request. If it persists, please "
+        "contact the maintainers and mention the reference.",
+        reference=reference,
+    )
+    return JSONResponse(error.dict(), status_code=HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
 async def validation_exception_handler(request, exc: RequestValidationError):
