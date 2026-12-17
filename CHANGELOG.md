@@ -2,6 +2,21 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
+## (branch `fix/aiodp-dev-jira`)
+
+### Added
+
+- New `asset_identifier` filter on `GET /submissions`: only the submissions that hold that asset. With `mode=pending`, a client finds the submission to retract before it changes or deletes an asset under review, in one request. Before, it had to read the pending submissions one by one with `GET /submissions/{identifier}`. Without the filter, the list does not change, and users still only see their own submissions (reviewers see all).
+
+### Changed
+
+- **`GET /assets/{identifier}` and `GET /search/{assets}` with `get_all=true` return image files only with `get_image=true`**, like `GET /organisations/{identifier}` and `GET /submissions/{identifier}`. Before, they always returned every image as base64: on staging, an organisation was 320,985 bytes through `/assets` and 1,017 bytes through `/organisations` (2026-11-03). A client that needs the files adds `get_image=true`, or uses `GET /organisations/{identifier}/image`.
+
+### Fixed
+
+- **Platform administrators can review submissions.** `POST /reviews` accepted users with the `admin_aiod_resources` role, and then refused all of them with "which you own", because that role gives write access to every asset. Now an administrator can review the assets of others. Nobody, administrator or not, can review an asset they own or can edit through the asset's own permissions.
+- When the delete of an asset under review is refused, the message names the pending submission of the asset. Before, it could name an older submission, whose retraction fails. ([#761](https://github.com/aiondemand/AIOD-rest-api/issues/761), from [#762](https://github.com/aiondemand/AIOD-rest-api/pull/762))
+
 ## (branch `aidp-dev-issues-394-455-460-461-462`)
 
 ### Added
