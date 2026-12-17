@@ -10,7 +10,12 @@ from sqlmodel import select, Session
 from starlette import status
 
 from authentication import KeycloakUser, get_user_or_raise
-from database.authorization import register_user, user_can_administer, user_can_write
+from database.authorization import (
+    PermissionType,
+    register_user,
+    user_can_administer,
+    user_is_granted,
+)
 from database.session import DbSession, get_session
 from database.review import (
     Submission,
@@ -300,12 +305,15 @@ def _review_resource(
         aiod_entry = cast(
             AIoDEntryORM, session.get(AIoDEntryORM, asset_to_review.aiod_entry_identifier)
         )
-        if user_can_write(user, aiod_entry):
+        # Ownership comes from the asset's permissions only: the admin role gives write
+        # access to every asset, and would otherwise keep every administrator from reviewing.
+        if user_is_granted(user, aiod_entry, at_least=PermissionType.WRITE):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=(
                     f"Review request contains asset {asset_to_review.asset_identifier!r}, "
-                    "which you own. You do not have permission to review your own assets."
+                    "which you own or can edit. You do not have permission to review your "
+                    "own assets."
                 ),
             )
 

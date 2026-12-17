@@ -52,13 +52,24 @@ class Permission(SQLModel, table=True):  # type: ignore [call-arg]
     )
 
 
-def _user_has_permission(
+def user_is_granted(
     user: KeycloakUser, aiod_entry: AIoDEntryORM, *, at_least: PermissionType
 ) -> bool:
-    return user.is_admin or any(
+    """Whether the asset's own permissions give the user this permission.
+
+    Unlike user_can_write and user_can_administer, the admin role does not count: use this
+    to ask whether the user owns or collaborates on the asset, not what the user may do.
+    """
+    return any(
         permission.user_identifier == user._subject_identifier and permission.type_ >= at_least
         for permission in aiod_entry.permissions
     )
+
+
+def _user_has_permission(
+    user: KeycloakUser, aiod_entry: AIoDEntryORM, *, at_least: PermissionType
+) -> bool:
+    return user.is_admin or user_is_granted(user, aiod_entry, at_least=at_least)
 
 
 def user_can_read(user: KeycloakUser, aiod_entry) -> bool:
