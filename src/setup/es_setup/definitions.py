@@ -1,13 +1,23 @@
+# A text field that can also be matched as a whole. A keyword cannot be longer than 32766 bytes:
+# without ignore_above, Elasticsearch rejects every document with a longer value (e.g. the HTML
+# description of a long news item), and the document is missing from search. Values longer than
+# ignore_above are still searchable as text, they are only not stored as keyword. 256 is the
+# value of the mappings that Elasticsearch creates itself.
+TEXT_WITH_KEYWORD = {
+    "type": "text",
+    "fields": {"keyword": {"type": "keyword", "ignore_above": 256}},
+}
+
 BASE_MAPPING = {
     "mappings": {
         "properties": {
             "date_modified": {"type": "date"},
             "date_made_public": {"type": "date"},
             "identifier": {"type": "keyword"},
-            "name": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
-            "platform": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
-            "description_plain": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
-            "description_html": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+            "name": TEXT_WITH_KEYWORD,
+            "platform": TEXT_WITH_KEYWORD,
+            "description_plain": TEXT_WITH_KEYWORD,
+            "description_html": TEXT_WITH_KEYWORD,
         }
     }
 }
