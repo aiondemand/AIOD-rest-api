@@ -100,7 +100,9 @@ def create(url_prefix: str, version: Version) -> APIRouter:
     router.get(
         "/submissions",
         tags=["Reviewing"],
-        description="List all assets submitted for review.",
+        description="List the submissions for review. A reviewer sees the submissions of all "
+        "users, other users see only their own. With `asset_identifier`, only the submissions "
+        "that hold that asset are listed.",
         response_model=Sequence[SubmissionBase],
     )(list_submissions)
 
@@ -128,19 +130,41 @@ class ListMode(enum.StrEnum):
     COMPLETED = enum.auto()
 
 
+def _filter_submissions(
+    submissions: Any,
+    *,
+    from_requestee: str | None,
+    asset_identifier: str | None,
+) -> Any:
+    if from_requestee is not None:
+        submissions = submissions.where(Submission.requestee_identifier == from_requestee)
+    if asset_identifier is not None:
+        holds_asset = (
+            select(1)
+            .where(
+                AssetReview.review_identifier == Submission.identifier,
+                AssetReview.asset_identifier == asset_identifier,
+            )
+            .exists()
+        )
+        submissions = submissions.where(holds_asset)
+    return submissions
+
+
 def _get_single_submission(
     *,
     which: Literal[ListMode.NEWEST, ListMode.OLDEST],
     from_requestee: str | None = None,
+    asset_identifier: str | None = None,
 ) -> Submission | None:
     with DbSession() as session:
         has_review = select(1).where(Submission.identifier == Review.submission_identifier).exists()
         submissions = select(Submission).where(~has_review)
         if which == ListMode.NEWEST:
             submissions = submissions.order_by(Submission.request_date.desc())  # type: ignore[attr-defined]
-        if from_requestee is not None:
-            submissions = submissions.where(Submission.requestee_identifier == from_requestee)
-
+        submissions = _filter_submissions(
+            submissions, from_requestee=from_requestee, asset_identifier=asset_identifier
+        )
         return session.scalars(submissions).first()
 
 
@@ -148,6 +172,7 @@ def _get_submissions_by_state(
     *,
     which: Literal[ListMode.COMPLETED, ListMode.PENDING, ListMode.ALL],
     from_requestee: str | None = None,
+    asset_identifier: str | None = None,
 ) -> Sequence[Submission]:
     with DbSession() as session:
         has_review = select(1).where(Submission.identifier == Review.submission_identifier).exists()
@@ -156,22 +181,38 @@ def _get_submissions_by_state(
             submissions = submissions.where(~has_review)
         if which == ListMode.COMPLETED:
             submissions = submissions.where(has_review)
-        if from_requestee is not None:
-            submissions = submissions.where(Submission.requestee_identifier == from_requestee)
+        submissions = _filter_submissions(
+            submissions, from_requestee=from_requestee, asset_identifier=asset_identifier
+        )
         return session.scalars(submissions).all()
 
 
 def list_submissions(
     mode: ListMode = ListMode.NEWEST,
+    asset_identifier: str | None = Query(  # noqa: B008
+        default=None,
+        description="Optional. Only list the submissions that hold the asset with this "
+        "identifier. Use it with `mode=pending` to find the submission to retract before "
+        "the asset can be changed or deleted.",
+        examples=["pub_n8DhfFgMYv4beBnVurHa13ZS"],
+    ),
     user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
 ) -> Sequence[Submission]:
     # mypy does not do type narrowing properly: https://github.com/python/mypy/issues/12535
     user_filter = None if user.is_reviewer else user._subject_identifier
     if mode in [ListMode.NEWEST, ListMode.OLDEST]:
-        submission = _get_single_submission(which=mode, from_requestee=user_filter)  # type: ignore[arg-type]
+        submission = _get_single_submission(
+            which=mode,  # type: ignore[arg-type]
+            from_requestee=user_filter,
+            asset_identifier=asset_identifier,
+        )
         return [submission] if submission else []
     if mode in [ListMode.PENDING, ListMode.COMPLETED, ListMode.ALL]:
-        return _get_submissions_by_state(which=mode, from_requestee=user_filter)  # type: ignore[arg-type]
+        return _get_submissions_by_state(
+            which=mode,  # type: ignore[arg-type]
+            from_requestee=user_filter,
+            asset_identifier=asset_identifier,
+        )
     raise ValueError(f"`mode` should be one of {ListMode!r} but is {mode!r}.")
 
     return submission

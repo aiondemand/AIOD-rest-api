@@ -194,6 +194,11 @@ For example, to correct a mistake in the original submission. You can retract an
 review at any time by doing a `POST` request to the `/submissions/retract/SUBMISSION_IDENTIFIER`
 endpoint.
 
+If you know the asset but not its submission, you can find the pending submission that holds
+the asset with the `asset_identifier` query parameter, for example
+`submissions?mode=pending&asset_identifier=case_n8DhfFgMYv4beBnVurHa13ZS`.
+The `identifier` of the submission in the response is the `SUBMISSION_IDENTIFIER` to retract.
+
 A retracted submission is treated the same as a rejected submission. The asset is put back
 into draft status and will not be reviewed until you submit a new review request.
 
