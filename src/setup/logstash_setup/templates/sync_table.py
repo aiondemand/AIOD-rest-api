@@ -4,7 +4,7 @@ input {
   jdbc {
     jdbc_driver_library => "/usr/share/logstash/mysql-connector-j.jar"
     jdbc_driver_class => "com.mysql.jdbc.Driver"
-    jdbc_connection_string => "jdbc:mysql://aiod-metadata-catalogue-mysql-svc:3306/aiod"
+    jdbc_connection_string => "jdbc:mysql://{{db_host}}:{{db_port}}/aiod"
     jdbc_user => "{{db_user}}"
     jdbc_password => "{{db_pass}}"
     use_column_value => true
@@ -28,7 +28,7 @@ input {
   jdbc {
     jdbc_driver_library => "/usr/share/logstash/mysql-connector-j.jar"
     jdbc_driver_class => "com.mysql.jdbc.Driver"
-    jdbc_connection_string => "jdbc:mysql://aiod-metadata-catalogue-mysql-svc:3306/aiod"
+    jdbc_connection_string => "jdbc:mysql://{{db_host}}:{{db_port}}/aiod"
     jdbc_user => "{{db_user}}"
     jdbc_password => "{{db_pass}}"
     use_column_value => true
@@ -60,7 +60,7 @@ filter {
       add_field => { "date_deleted" => "1970-01-01T00:00:00.000Z" }
     }
   }
-  
+
   mutate {
     remove_field => ["@version", "@timestamp", "date_synced"]
   }

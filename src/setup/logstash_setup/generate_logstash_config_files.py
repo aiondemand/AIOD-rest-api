@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 from jinja2 import Template
 
+from config import DB_CONFIG
 from routers.search_routers import router_list
 from setup.logstash_setup.templates.config import TEMPLATE_CONFIG
 from setup.logstash_setup.templates.file_header import FILE_IS_GENERATED_COMMENT
@@ -30,6 +31,10 @@ PATH_CONFIG = PATH_BASE / "config"
 PATH_PIPELINE = PATH_BASE / "pipeline"
 PATH_SQL = PATH_BASE / "sql"
 
+# The database of the API's configuration: `sqlserver` in Docker Compose (the default), a
+# config.override.toml for other setups (e.g. the Kubernetes service of the database).
+DB_HOST = DB_CONFIG["host"]
+DB_PORT = DB_CONFIG["port"]
 DB_USER = "root"
 DB_PASS = os.environ["MYSQL_ROOT_PASSWORD"]
 ES_USER = os.environ["ES_USER"]
@@ -78,6 +83,8 @@ def main():
         "comment_tag": "#",
         "es_user": ES_USER,
         "es_pass": ES_PASS,
+        "db_host": DB_HOST,
+        "db_port": DB_PORT,
         "db_user": DB_USER,
         "db_pass": DB_PASS,
         "entities": entities.keys(),
