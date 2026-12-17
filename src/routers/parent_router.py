@@ -1,10 +1,13 @@
 import abc
 from http import HTTPStatus
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import SQLModel, select
 from starlette.status import HTTP_404_NOT_FOUND, HTTP_500_INTERNAL_SERVER_ERROR
 
+from authentication import KeycloakUser, get_user_or_none
+from database.authorization import user_can_read
+from database.model.concept.aiod_entry import EntryStatus
 from database.model.concept.concept import AIoDConcept
 from database.model.helper_functions import non_abstract_subclasses
 from database.session import DbSession
@@ -97,7 +100,10 @@ class ParentRouter(abc.ABC):
         return router
 
     def get_resource_func(self, classes_dict: dict, read_classes_dict: dict):
-        def get_resource(identifier: str):
+        def get_resource(
+            identifier: str,
+            user: KeycloakUser | None = Depends(get_user_or_none),  # noqa: B008
+        ):
             with DbSession() as session:
                 query = select(self.parent_class_table).where(
                     self.parent_class_table.identifier == identifier
@@ -118,15 +124,27 @@ class ParentRouter(abc.ABC):
                     getattr(child_class, identifier_name) == identifier
                 )
                 child: AIoDConcept = session.scalars(query_child).first()
-                if child.date_deleted is not None:
-                    self.raise_404(identifier)
-
                 if not child:
                     raise HTTPException(
                         status_code=HTTP_500_INTERNAL_SERVER_ERROR,
                         detail=f"The parent could be found, but the child ({child_type}) was not "
                         f"found in our database",
                     )
+                if child.date_deleted is not None:
+                    self.raise_404(identifier)
+
+                if child.aiod_entry.status != EntryStatus.PUBLISHED:
+                    if user is None:
+                        raise HTTPException(
+                            status_code=HTTPStatus.UNAUTHORIZED,
+                            detail="This asset is not published. "
+                            "It requires authentication to access.",
+                        )
+                    if not user_can_read(user, child.aiod_entry):
+                        raise HTTPException(
+                            status_code=HTTPStatus.FORBIDDEN,
+                            detail="You are not allowed to view this resource.",
+                        )
                 return child_class_read.from_orm(child)
 
         return get_resource

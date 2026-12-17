@@ -7,6 +7,7 @@ from database.session import DbSession
 
 def test_happy_path(
     client: TestClient,
+    auto_publish: None,
     dataset: Dataset,
     publication: Publication,
 ):
