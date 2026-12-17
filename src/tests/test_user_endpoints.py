@@ -232,3 +232,49 @@ def test_other_user_resources_unknown_user(client: TestClient) -> None:
             response = client.get("/user/nobody/resources", headers={"Authorization": "fake token"})
 
     assert response.status_code == HTTPStatus.NOT_FOUND
+
+
+def _keycloak_token_mock(request_mock: responses.RequestsMock) -> None:
+    cached_api_token = path_test_resources() / "authentication" / "admin_connect.json"
+    with cached_api_token.open("r") as f:
+        connect_response = json.load(f)
+    request_mock.add(
+        responses.POST,
+        "http://keycloak:8080/aiod-auth/realms/aiod/protocol/openid-connect/token",
+        json=connect_response,
+    )
+
+
+def test_other_user_resources_unknown_subject_identifier(client: TestClient) -> None:
+    unknown = "00000000-0000-0000-0000-000000000000"
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as request_mock:
+        _keycloak_token_mock(request_mock)
+        request_mock.add(  # what Keycloak 26 answers for an unknown id
+            responses.GET,
+            f"http://keycloak:8080/aiod-auth/admin/realms/aiod/users/{unknown}",
+            json={"error": "User not found"},
+            status=HTTPStatus.NOT_FOUND,
+        )
+        with logged_in_user(kc_user_with_roles(ADMIN_ROLE)):
+            response = client.get(f"/user/{unknown}/resources", headers={"Authorization": "fake token"})
+
+    assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
+
+
+@pytest.mark.parametrize("user", [ALICE.name, ALICE._subject_identifier])
+def test_other_user_resources_names_missing_keycloak_role(client: TestClient, user: str) -> None:
+    """Without realm-management view-users, Keycloak answers 403 to every user lookup."""
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as request_mock:
+        _keycloak_token_mock(request_mock)
+        for url in [
+            "http://keycloak:8080/aiod-auth/admin/realms/aiod/users?username=alice&max=1&exact=True",
+            f"http://keycloak:8080/aiod-auth/admin/realms/aiod/users/{ALICE._subject_identifier}",
+        ]:
+            request_mock.add(
+                responses.GET, url, json={"error": "HTTP 403 Forbidden"}, status=HTTPStatus.FORBIDDEN
+            )
+        with logged_in_user(kc_user_with_roles(ADMIN_ROLE)):
+            response = client.get(f"/user/{user}/resources", headers={"Authorization": "fake token"})
+
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR, response.json()
+    assert "view-users" in response.json()["detail"]

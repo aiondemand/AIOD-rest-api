@@ -1,8 +1,10 @@
+import logging
 import re
 from http import HTTPStatus
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Path
+from keycloak import KeycloakGetError
 from pydantic import create_model, Field
 from sqlalchemy import select
 from sqlmodel import Session
@@ -24,6 +26,8 @@ from database.model.concept.concept import AIoDConcept
 from database.model.helper_functions import non_abstract_subclasses
 from routers.helper_functions import get_all_read_classes
 from versioning import Version
+
+logger = logging.getLogger(__name__)
 
 
 def create(url_prefix: str, version: Version) -> APIRouter:
@@ -144,9 +148,21 @@ _SUB_PATTERN = r"\S{8}(-\S{4}){3}-\S{12}"
 
 def _resolve_user(user: str) -> KeycloakUser | None:
     """Look up a user by their subject identifier, or by their username."""
-    if re.match(_SUB_PATTERN, user):
-        return get_user_by_sub(user)
-    return get_user_by_username(user)
+    try:
+        if re.match(_SUB_PATTERN, user):
+            return get_user_by_sub(user)
+        return get_user_by_username(user)
+    except KeycloakGetError as e:
+        if e.response_code not in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
+            raise
+        # A deployment problem, not a problem of the request: say what is missing.
+        logger.error("Keycloak refused a user lookup (%s): %s", e.response_code, e.error_message)
+        raise HTTPException(
+            status_code=HTTPStatus.INTERNAL_SERVER_ERROR,
+            detail="The API may not look up users in Keycloak. The service account of the "
+            "API's Keycloak client needs the role 'view-users' of the client "
+            "'realm-management'.",
+        ) from e
 
 
 def _get_resources_for_user(
