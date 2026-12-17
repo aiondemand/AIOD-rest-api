@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Iterable
 
 from database.model.concept.concept import AIoDConcept
 from database.model.helper_functions import non_abstract_subclasses
@@ -35,3 +35,17 @@ def get_router_by_type() -> dict[type[AIoDConcept], type["ResourceRouter"]]:
 
     routers = versioned_routers[Version.LATEST]
     return {r.resource_class: r for r in routers}
+
+
+GET_IMAGE_DESCRIPTION = "Include image bytes in response?"
+
+
+def remove_image_bytes(resources: Iterable[Any]) -> None:
+    """Leave the image bytes (media[].binary_blob) out of resources about to be returned.
+
+    Call it on the read models, after conversion from the ORM objects: then the stored images
+    are never changed.
+    """
+    for resource in resources:
+        for media in getattr(resource, "media", None) or []:
+            media.binary_blob = None

@@ -14,6 +14,7 @@ from database.session import DbSession
 from error_handling import as_http_exception
 from database.model.help_versions import get_versioned_resource
 from versioning import Version
+from .helper_functions import GET_IMAGE_DESCRIPTION, remove_image_bytes
 from .link_visibility import hide_unpublished_links
 from .search_routers.elasticsearch import ElasticsearchSingleton
 
@@ -175,6 +176,10 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
                     "If false, only the indexed information is returned.",
                 ),
             ] = False,
+            get_image: Annotated[
+                bool,
+                Query(description=GET_IMAGE_DESCRIPTION + " Only used with `get_all=true`."),
+            ] = False,
         ):
             try:
                 with DbSession() as session:
@@ -239,7 +244,10 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
             if get_all:
                 identifiers = [hit["_source"]["identifier"] for hit in result["hits"]["hits"]]
                 resources = self._db_query(
-                    versioned_resource.orm_to_read, self.resource_class, identifiers
+                    versioned_resource.orm_to_read,
+                    self.resource_class,
+                    identifiers,
+                    get_image=get_image,
                 )
             else:
                 resources = [
@@ -260,6 +268,8 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
         orm_to_read: Callable[[Type[AIoDConcept]], Type[SQLModel]],
         resource_class: RESOURCE,
         identifiers: list[str],
+        *,
+        get_image: bool = False,
     ) -> list[SQLModel]:
         try:
             with DbSession() as session:
@@ -279,6 +289,8 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
                 # Search only returns published assets, and has no user: show the links as
                 # they are shown to anyone.
                 hide_unpublished_links(session, resources_read, user=None)
+                if not get_image:
+                    remove_image_bytes(resources_read)
                 return resources_read
         except Exception as e:
             raise as_http_exception(e)  # noqa: B904

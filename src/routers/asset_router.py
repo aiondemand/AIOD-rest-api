@@ -1,6 +1,6 @@
 import re
 from http import HTTPStatus
-from fastapi import APIRouter, Depends, HTTPException, Body
+from fastapi import APIRouter, Depends, HTTPException, Body, Query
 from sqlmodel import Session, select
 import logging
 
@@ -14,6 +14,7 @@ from authentication import (
 from database.authorization import user_can_administer, set_permission, Permission, register_user
 from database.session import get_session
 from database.model.helper_functions import get_asset_by_identifier
+from routers.helper_functions import GET_IMAGE_DESCRIPTION, remove_image_bytes
 from routers.link_visibility import hide_unpublished_links
 from routers.resource_router import raise_if_cannot_read
 from routers.resource_routers import versioned_routers
@@ -121,6 +122,7 @@ def create(url_prefix: str = "", version: Version = Version.LATEST) -> APIRouter
     )
     def asset(
         identifier: str,
+        get_image: bool = Query(False, description=GET_IMAGE_DESCRIPTION),
         session: Session = Depends(get_session),  # noqa: B008
         user: KeycloakUser = Depends(get_user_or_none),  # noqa: B008
     ):
@@ -141,6 +143,8 @@ def create(url_prefix: str = "", version: Version = Version.LATEST) -> APIRouter
             if router.resource_class == model_class:
                 resource_read = router.orm_to_read(resource)
                 hide_unpublished_links(session, [resource_read], user)
+                if not get_image:
+                    remove_image_bytes([resource_read])
                 return resource_read
 
         raise HTTPException(
