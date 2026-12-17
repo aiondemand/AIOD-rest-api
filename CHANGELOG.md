@@ -15,6 +15,7 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 ### Fixed
 
 - **Platform administrators can review submissions.** `POST /reviews` accepted users with the `admin_aiod_resources` role, and then refused all of them with "which you own", because that role gives write access to every asset. Now an administrator can review the assets of others. Nobody, administrator or not, can review an asset they own or can edit through the asset's own permissions.
+- `GET /user/{user}/resources` answers `404 Not Found` for an unknown subject identifier. Before, it answered `500`. When Keycloak refuses the user lookup, the `500` now names the missing role. **Deployment:** the service account of the API's Keycloak client (`service-account-aiod-api`) needs the role `view-users` of the client `realm-management`. Without it, the route answers `500` for every user. It was added on staging and production on 2026-12-17; dev already had it.
 - When the delete of an asset under review is refused, the message names the pending submission of the asset. Before, it could name an older submission, whose retraction fails. ([#761](https://github.com/aiondemand/AIOD-rest-api/issues/761), from [#762](https://github.com/aiondemand/AIOD-rest-api/pull/762))
 
 ## (branch `aidp-dev-issues-394-455-460-461-462`)
