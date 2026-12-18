@@ -37,6 +37,11 @@ from dependencies.rate_limiter import check_submission_rate_limit
 from versioning import Version
 
 
+def _may_review(user: KeycloakUser) -> bool:
+    """Whether the user may see and review the submissions of all users."""
+    return user.is_reviewer or user.is_admin
+
+
 def create(url_prefix: str, version: Version) -> APIRouter:
     router = APIRouter()
 
@@ -64,7 +69,7 @@ def create(url_prefix: str, version: Version) -> APIRouter:
                 status_code=HTTPStatus.NOT_FOUND,
                 detail=f"No submission with identifier {identifier} found.",
             )
-        if not user.is_reviewer and submission.requestee_identifier != user._subject_identifier:
+        if not _may_review(user) and submission.requestee_identifier != user._subject_identifier:
             raise HTTPException(
                 status_code=HTTPStatus.FORBIDDEN,
                 detail=f"You do not have permission to view submission "
@@ -105,10 +110,10 @@ def create(url_prefix: str, version: Version) -> APIRouter:
     router.get(
         "/submissions",
         tags=["Reviewing"],
-        description="List the submissions for review. A reviewer sees the submissions of all "
-        "users, other users see only their own. With `asset_identifier`, only the submissions "
-        "that hold that asset are listed, and administrators of the asset also see those that "
-        "another user made.",
+        description="List the submissions for review. Reviewers and platform administrators "
+        "see the submissions of all users, other users see only their own. With "
+        "`asset_identifier`, only the submissions that hold that asset are listed, and "
+        "administrators of the asset also see those that another user made.",
         response_model=Sequence[SubmissionBase],
     )(list_submissions)
 
@@ -218,7 +223,7 @@ def list_submissions(
 ) -> Sequence[Submission]:
     # Administrators of an asset may retract its submission, also if another user made it (see
     # retract_submission), so they must be able to find it.
-    sees_all_users = user.is_reviewer or (
+    sees_all_users = _may_review(user) or (
         asset_identifier is not None and _can_administer_submitted_asset(user, asset_identifier)
     )
     user_filter = None if sees_all_users else user._subject_identifier
@@ -300,7 +305,7 @@ def _review_resource(
     user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
     session: Session = Depends(get_session),  # noqa: B008
 ):
-    if not (user.is_reviewer or user.is_admin):
+    if not _may_review(user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You must have reviewing privileges to use this endpoint.",

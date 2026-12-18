@@ -731,6 +731,36 @@ def test_admin_can_review_submission_of_another_user(
     assert response.json()["aiod_entry"]["status"] == EntryStatus.PUBLISHED
 
 
+def test_admin_sees_submissions_of_other_users(publication: Publication, client: TestClient):
+    """An administrator may review, so needs to see what there is to review."""
+    identifier = register_asset(publication, owner=ALICE, status=EntryStatus.SUBMITTED)
+    headers = {"Authorization": "Fake token"}
+
+    with logged_in_user(kc_user_with_roles(ADMIN_ROLE)):
+        submissions = client.get("/submissions?mode=pending", headers=headers)
+        submission = client.get("/submissions/1", headers=headers)
+
+    assert submissions.status_code == HTTPStatus.OK, submissions.json()
+    assert [s["identifier"] for s in submissions.json()] == [1]
+    assert submission.status_code == HTTPStatus.OK, submission.json()
+    assert [a["identifier"] for a in submission.json()["assets"]] == [identifier]
+
+
+def test_user_without_role_does_not_see_submissions_of_other_users(
+    publication: Publication, client: TestClient
+):
+    register_asset(publication, owner=ALICE, status=EntryStatus.SUBMITTED)
+    headers = {"Authorization": "Fake token"}
+
+    with logged_in_user(BOB):
+        submissions = client.get("/submissions?mode=pending", headers=headers)
+        submission = client.get("/submissions/1", headers=headers)
+
+    assert submissions.status_code == HTTPStatus.OK, submissions.json()
+    assert submissions.json() == []
+    assert submission.status_code == HTTPStatus.FORBIDDEN, submission.json()
+
+
 @pytest.mark.parametrize("permission", [PermissionType.WRITE, PermissionType.ADMIN])
 def test_admin_cannot_review_own_asset(
     permission: PermissionType, publication: Publication, client: TestClient
