@@ -71,6 +71,10 @@ ignore-words-list = "checkin"
 [tool.ruff.lint]
 select = ["S", "B", "C", "E", "F", "T", "W"]
 
+[tool.ruff.lint.per-file-ignores]
+# pytest tests check their results with `assert`
+"src/tests/**" = ["S101"]
+
 [tool.pytest.ini_options]
 filterwarnings = [
     "ignore::FutureWarning"

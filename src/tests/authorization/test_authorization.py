@@ -405,9 +405,9 @@ def test_submission_lock_reads_the_committed_status(publication):
         assert entry.status == EntryStatus.DRAFT
 
         with DbSession() as concurrent_session:
-            concurrent_session.get(Publication, identifier).aiod_entry.status = (
-                EntryStatus.SUBMITTED
-            )
+            concurrent_session.get(
+                Publication, identifier
+            ).aiod_entry.status = EntryStatus.SUBMITTED
             concurrent_session.commit()
 
         assert entry.status == EntryStatus.DRAFT, "The session still has the old status"
