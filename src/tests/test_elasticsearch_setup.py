@@ -4,18 +4,22 @@ The Elasticsearch indices accept documents with long text values.
 
 import importlib
 import sys
+from pathlib import Path
 from unittest.mock import Mock
 
 from routers.search_routers import router_list
 from routers.search_routers.elasticsearch import ElasticsearchSingleton
 
 
+ES_SETUP_PATH = str(Path(__file__).parents[1] / "setup" / "es_setup")
+
+
 def _setup_module():
-    sys.path.insert(0, "setup/es_setup")  # the script imports `definitions` as it runs
+    sys.path.insert(0, ES_SETUP_PATH)  # the script imports `definitions` as it runs
     try:
         return importlib.import_module("setup.es_setup.generate_elasticsearch_indices")
     finally:
-        sys.path.remove("setup/es_setup")
+        sys.path.remove(ES_SETUP_PATH)
 
 
 def test_every_keyword_subfield_ignores_long_values():
