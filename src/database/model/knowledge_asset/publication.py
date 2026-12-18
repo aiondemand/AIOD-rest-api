@@ -61,6 +61,8 @@ class Publication(PublicationBase, KnowledgeAsset, table=True):  # type: ignore 
 
     class RelationshipConfig(KnowledgeAsset.RelationshipConfig):
         content: Optional[Text] = OneToOne(
+            description="The text of the publication, such as its abstract or full text, "
+            "if it is not linked in `distribution`.",
             deserializer=CastDeserializer(TextORM),
             on_delete_trigger_deletion_by="content_identifier",
         )

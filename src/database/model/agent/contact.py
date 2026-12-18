@@ -74,6 +74,7 @@ class Contact(ContactBase, AIoDConcept, table=True):  # type: ignore [call-arg]
             default_factory_pydantic=list,
         )
         location: list[Location] = OneToMany(
+            description="The postal address or geographic location of the contact.",
             deserializer=CastDeserializerList(LocationORM),
             default_factory_pydantic=list,  # no deletion trigger: cascading delete is used
         )
@@ -85,9 +86,13 @@ class Contact(ContactBase, AIoDConcept, table=True):  # type: ignore [call-arg]
             default_factory_pydantic=list,
         )
         organisation: Optional[str] = OneToOne(
+            description="The identifier of the organisation, if this contact is an organisation. "
+            "Cannot be combined with `person`.",
             _serializer=AttributeSerializer("identifier"),
         )
         person: Optional[str] = OneToOne(
+            description="The identifier of the person, if this contact is a person. Cannot be "
+            "combined with `organisation`.",
             _serializer=AttributeSerializer("identifier"),
         )
 

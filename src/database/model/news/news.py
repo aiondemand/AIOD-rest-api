@@ -65,6 +65,7 @@ class News(NewsBase, AIResource, table=True):  # type: ignore [call-arg]
             default_factory_pydantic=list,
         )
         content: Optional[Text] = OneToOne(
+            description="The full text of the news item.",
             deserializer=CastDeserializer(TextORM),
             on_delete_trigger_deletion_by="content_identifier",
         )

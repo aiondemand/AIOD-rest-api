@@ -34,7 +34,9 @@ class DistributionBase(AIoDConceptBase):
         max_length=LONG,
         schema_extra={"example": "https://www.example.com/dataset/file.csv"},
     )
-    content_size_kb: int | None = Field(schema_extra={"example": 10000})
+    content_size_kb: int | None = Field(
+        description="The size of the file in kilobytes.", schema_extra={"example": 10000}
+    )
     date_published: datetime | None = Field(
         description="The datetime (utc) on which this Distribution was first published on an "
         "external platform. ",
@@ -49,7 +51,11 @@ class DistributionBase(AIoDConceptBase):
         max_length=NORMAL,
         schema_extra={"example": "text/csv"},
     )
-    name: str | None = Field(max_length=NORMAL, schema_extra={"example": "Name of this file."})
+    name: str | None = Field(
+        description="The name of the file.",
+        max_length=NORMAL,
+        schema_extra={"example": "Name of this file."},
+    )
     technology_readiness_level: int | None = Field(
         description="The technology readiness level (TRL) of the distribution. TRL 1 is the "
         "lowest and stands for 'Basic principles observed', TRL 9 is the highest and "

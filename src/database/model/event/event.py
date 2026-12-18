@@ -100,10 +100,12 @@ class Event(EventBase, AIResource, table=True):  # type: ignore [call-arg]
 
     class RelationshipConfig(AIResource.RelationshipConfig):
         content: Optional[Text] = OneToOne(
+            description="A longer text about the event, in addition to its `description`.",
             deserializer=CastDeserializer(TextORM),
             on_delete_trigger_deletion_by="content_identifier",
         )
         location: list[Location] = OneToMany(
+            description="Where the event takes place, for in-person and hybrid events.",
             deserializer=CastDeserializerList(LocationORM),
             default_factory_pydantic=list,
         )
