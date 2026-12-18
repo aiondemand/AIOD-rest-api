@@ -16,7 +16,7 @@ from tests.testutils.mock_keycloak import MockedKeycloak, TestUserType
 @pytest.mark.asyncio
 async def test_happy_path():
     with MockedKeycloak() as _:
-        user = await get_user_or_raise(token="Bearer mocked")
+        user = await get_user_or_raise(token="Bearer mocked")  # noqa: S106
     assert user.name == "user"
     assert set(user.roles) == {"offline_access", "uma_authorization", "default-roles-aiod"}
 
@@ -24,7 +24,7 @@ async def test_happy_path():
 @pytest.mark.asyncio
 async def test_happy_path_privileged():
     with MockedKeycloak(type_=TestUserType.privileged) as _:
-        user = await get_user_or_raise(token="Bearer mocked")
+        user = await get_user_or_raise(token="Bearer mocked")  # noqa: S106
     assert user.name == "user"
     assert set(user.roles) == {
         "offline_access",
@@ -59,7 +59,7 @@ def test_logged_in_user_is_logged_out_after_a_failure():
 async def test_inactive_user():
     with MockedKeycloak(type_=TestUserType.inactive) as _:
         with pytest.raises(HTTPException) as exception_info:
-            await get_user_or_raise(token="Bearer mocked")
+            await get_user_or_raise(token="Bearer mocked")  # noqa: S106
 
         assert exception_info.value.status_code == status.HTTP_401_UNAUTHORIZED
         assert exception_info.value.detail == (
@@ -93,7 +93,7 @@ async def test_federated_user_without_username():
         }
     )
     try:
-        user = await get_user_or_raise(token="Bearer mocked")
+        user = await get_user_or_raise(token="Bearer mocked")  # noqa: S106
         assert user.name == "someone@example.org"
         assert user._subject_identifier == "egi-user-sub"
     finally:
@@ -114,6 +114,6 @@ async def test_keycloak_error(mocked_token: Mock):
         )
     )
     with pytest.raises(HTTPException) as exception_info:
-        await get_user_or_raise(token="Bearer mocked")
+        await get_user_or_raise(token="Bearer mocked")  # noqa: S106
     assert exception_info.value.status_code == status.HTTP_401_UNAUTHORIZED
     assert exception_info.value.detail == "Invalid authentication token"

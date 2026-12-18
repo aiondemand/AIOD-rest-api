@@ -17,9 +17,7 @@ from database.model.agent.contact import Contact
 from versioning import Version
 
 
-def test_create_bookmark(
-    client: TestClient,
-    person: Person) -> None:
+def test_create_bookmark(client: TestClient, person: Person) -> None:
 
     identifier = register_asset(person)
 
@@ -43,19 +41,17 @@ def test_create_bookmark_for_non_existing_resource(client: TestClient) -> None:
 
     with logged_in_user():
         response = client.post(
-            f"/bookmarks?resource_identifier=wrong_indetifier",
+            "/bookmarks?resource_identifier=wrong_indetifier",
             headers={"Authorization": "fake token"},
         )
 
     assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json()["detail"] == f"Resource wrong_indetifier does not exist."
+    assert response.json()["detail"] == "Resource wrong_indetifier does not exist."
 
 
 def _delete_asset(identifier: str, client: TestClient) -> None:
     with logged_in_user(kc_user_with_roles(ADMIN_ROLE)):
-        response = client.delete(
-            f"/persons/{identifier}", headers={"Authorization": "fake token"}
-        )
+        response = client.delete(f"/persons/{identifier}", headers={"Authorization": "fake token"})
     assert response.status_code == HTTPStatus.OK
 
 
@@ -79,9 +75,7 @@ def test_create_bookmark_for_deleted_asset(client: TestClient, person: Person) -
         assert _bookmarked_identifiers(client) == []
 
 
-def test_bookmark_can_be_removed_after_asset_is_deleted(
-    client: TestClient, person: Person
-) -> None:
+def test_bookmark_can_be_removed_after_asset_is_deleted(client: TestClient, person: Person) -> None:
     identifier = register_asset(person)
     with logged_in_user(ALICE):
         response = client.post(
@@ -145,19 +139,14 @@ def test_create_bookmark_for_shared_draft(client: TestClient, person: Person) ->
         assert _bookmarked_identifiers(client) == [identifier]
 
 
-def test_create_duplicate(
-    client: TestClient,
-    person: Person
-) -> None:
+def test_create_duplicate(client: TestClient, person: Person) -> None:
 
     with DbSession() as session:
         identifier = register_asset(person)
         user = register_user(ALICE, session)
         now = datetime.now(UTC)
         bookmark = Bookmark(
-            user_identifier=user.subject_identifier,
-            resource_identifier=identifier,
-            created_at=now
+            user_identifier=user.subject_identifier, resource_identifier=identifier, created_at=now
         )
         session.add(bookmark)
         session.commit()
@@ -182,7 +171,7 @@ def test_get_bookmarks(client: TestClient, person: Person, contact: Contact) -> 
     with DbSession() as session:
         prsn_id = register_asset(person)
         contact_id = register_asset(contact)
-        user = register_user(ALICE, session)
+        register_user(ALICE, session)
         session.commit()
 
     # Add a bookmark
@@ -210,11 +199,7 @@ def test_get_bookmarks(client: TestClient, person: Person, contact: Contact) -> 
         assert len(bookmarks) == 2
 
 
-def test_delete_bookmark(
-    client: TestClient,
-    person: Person
-) -> None:
-
+def test_delete_bookmark(client: TestClient, person: Person) -> None:
 
     with DbSession() as session:
         identifier = register_asset(person)
@@ -228,14 +213,13 @@ def test_delete_bookmark(
         )
     assert response.status_code == HTTPStatus.OK
 
-
     with logged_in_user(ALICE):
         response = client.delete(
             f"/bookmarks?resource_identifier={identifier}",
             headers={"Authorization": "fake token"},
-            )
+        )
     assert response.status_code == HTTPStatus.OK
-    assert response.json() == None
+    assert response.json() is None
 
     # Confirm it's deleted
     with logged_in_user(ALICE):

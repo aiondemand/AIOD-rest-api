@@ -8,7 +8,6 @@ from starlette.testclient import TestClient
 
 from dependencies.sorting import SortDirection, Sort
 from tests.testutils.users import (
-    register_asset,
     bypass_reviewer_publish_everything,
     set_everything_to_draft,
 )
@@ -88,11 +87,11 @@ def test_happy_path_with_filters(
     ],
 )
 def test_happy_path_with_sorting(
-        client: TestClient,
-        mocked_privileged_token: Mock,
-        body_asset: dict,
-        resource_type,
-        auto_publish: None,
+    client: TestClient,
+    mocked_privileged_token: Mock,
+    body_asset: dict,
+    resource_type,
+    auto_publish: None,
 ):
     # We set up the resources so that the order of `date_created` and `date_modified` are
     # different, to assess if the `sort` (by property) parameter works later. Every request has
@@ -134,4 +133,4 @@ def test_happy_path_with_sorting(
             case Sort.DATE_CREATED, SortDirection.DESC:
                 assert [r["identifier"] for r in resources] == [second, first]
             case _:
-                assert False, f"Unknown sort strategy: ({sort}, {direction})"
+                pytest.fail(f"Unknown sort strategy: ({sort}, {direction})")

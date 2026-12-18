@@ -16,7 +16,9 @@ from database.review import AssetReview
 
 ALICE = KeycloakUser("Alice", set(), "alice000-0000-0000-0000-000000000000")
 BOB = KeycloakUser("Bob", set(), "bob00000-0000-0000-0000-000000000000")
-REVIEWER = KeycloakUser("Reviewer", {cast(str, REVIEWER_ROLE)}, "reviewer-0000-0000-0000-000000000000")
+REVIEWER = KeycloakUser(
+    "Reviewer", {cast(str, REVIEWER_ROLE)}, "reviewer-0000-0000-0000-000000000000"
+)
 CONNECTOR_ROLE = "platform_example"
 
 
@@ -26,25 +28,28 @@ def _register_user_in_db(user: KeycloakUser) -> KeycloakUser:
         session.commit()
     return user
 
+
 def kc_connector_with_roles(*roles: str) -> KeycloakUser:
-    """ Generates a connector user. """
+    """Generates a connector user."""
     return KeycloakUser(
         name="Connector",
-        roles={CONNECTOR_ROLE, *roles}, # type: ignore[arg-type]
+        roles={CONNECTOR_ROLE, *roles},  # type: ignore[arg-type]
         _subject_identifier="connector-sub",
     )
 
+
 def kc_user_with_roles(*roles: str) -> KeycloakUser:
-    """ Generates a user with name 'Dummy' and identifier 'Foo' and the provided roles. """
+    """Generates a user with name 'Dummy' and identifier 'Foo' and the provided roles."""
     return KeycloakUser(
         name="Dummy",
         roles=set(roles),
         _subject_identifier="Foo",
     )
 
+
 @contextlib.contextmanager
 def logged_in_user(user: KeycloakUser | None = None):
-    """Act as if the specified user is logged in. If no user is specified, a new user will be generated. """
+    """Act as if the specified user is logged in. Without a user, a new one is generated."""
     original = keycloak_openid.introspect
     user = user or kc_user_with_roles()
     keycloak_openid.introspect = Mock(
@@ -66,7 +71,13 @@ def logged_in_user(user: KeycloakUser | None = None):
         keycloak_openid.introspect = original
 
 
-def register_asset(asset: AIoDConcept, /, *, owner: KeycloakUser | None = None, status: EntryStatus = EntryStatus.PUBLISHED):
+def register_asset(
+    asset: AIoDConcept,
+    /,
+    *,
+    owner: KeycloakUser | None = None,
+    status: EntryStatus = EntryStatus.PUBLISHED,
+):
     owner = owner or kc_user_with_roles()
 
     try:
@@ -86,7 +97,10 @@ def register_asset(asset: AIoDConcept, /, *, owner: KeycloakUser | None = None, 
         if status in [EntryStatus.SUBMITTED, EntryStatus.PUBLISHED, EntryStatus.REJECTED]:
             submission = Submission(requestee_identifier=owner._subject_identifier)
             submission._assets.append(
-                AssetReview(asset_identifier=asset.identifier, aiod_entry_identifier=asset.aiod_entry.identifier)
+                AssetReview(
+                    asset_identifier=asset.identifier,
+                    aiod_entry_identifier=asset.aiod_entry.identifier,
+                )
             )
             session.add(submission)
             if status == EntryStatus.PUBLISHED:
@@ -100,6 +114,7 @@ def register_asset(asset: AIoDConcept, /, *, owner: KeycloakUser | None = None, 
                 session.add(review)
         session.commit()
         return asset.identifier
+
 
 def bypass_reviewer_publish_everything() -> None:
     """Function to set the AIoD entry to published without a review.
