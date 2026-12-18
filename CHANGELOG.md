@@ -6,6 +6,7 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 
 ### Added
 
+- The API documentation describes every field that a client sends to create an asset. About 20 fields had no description, most of them shared by every asset type, e.g. `name`, `description`, `is_part_of`, `has_part`, `relevant_resource`, `relevant_to`, `license`, `distribution`, `content` and `location`. The descriptions are based on those of the upload template of the metadata catalogue. Only `aiod_entry` and the `copyright` and `description` of a distribution have no description yet.
 - New `asset_identifier` filter on `GET /submissions`: only the submissions that hold that asset. With `mode=pending`, a client finds the submission to retract before it changes or deletes an asset under review, in one request. Before, it had to read the pending submissions one by one with `GET /submissions/{identifier}`. Without the filter, the list does not change, and users still only see their own submissions (reviewers see all).
 
 ### Changed
