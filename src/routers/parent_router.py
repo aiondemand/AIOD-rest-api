@@ -1,7 +1,7 @@
 import abc
 from http import HTTPStatus
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import SQLModel, select
 from starlette.status import HTTP_404_NOT_FOUND, HTTP_500_INTERNAL_SERVER_ERROR
 
@@ -10,6 +10,7 @@ from database.model.concept.concept import AIoDConcept
 from database.model.helper_functions import non_abstract_subclasses
 from database.session import DbSession
 from routers import resource_routers
+from routers.helper_functions import GET_IMAGE_DESCRIPTION, remove_image_bytes
 from routers.link_visibility import hide_unpublished_links
 from routers.resource_router import raise_if_cannot_read
 from versioning import Version
@@ -102,6 +103,7 @@ class ParentRouter(abc.ABC):
     def get_resource_func(self, classes_dict: dict, read_classes_dict: dict):
         def get_resource(
             identifier: str,
+            get_image: bool = Query(False, description=GET_IMAGE_DESCRIPTION),
             user: KeycloakUser | None = Depends(get_user_or_none),  # noqa: B008
         ):
             with DbSession() as session:
@@ -137,6 +139,8 @@ class ParentRouter(abc.ABC):
                 raise_if_cannot_read(child.aiod_entry, user)
                 resource_read = child_class_read.from_orm(child)
                 hide_unpublished_links(session, [resource_read], user)
+                if not get_image:
+                    remove_image_bytes([resource_read])
                 return resource_read
 
         return get_resource

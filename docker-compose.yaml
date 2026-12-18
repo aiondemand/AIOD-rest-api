@@ -137,12 +137,6 @@ services:
       - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
     volumes:
       - ${DATA_PATH}/mysql:/var/lib/mysql
-    networks:
-      default:
-        # The Logstash templates (src/setup/logstash_setup/templates) connect to the Kubernetes
-        # service name of MySQL; this alias makes the same name resolve in docker-compose.
-        aliases:
-          - aiod-metadata-catalogue-mysql-svc
     healthcheck:
       test: ["CMD", "mysqladmin", "-uroot", "-p$MYSQL_ROOT_PASSWORD", "ping", "-h", "localhost", "--protocol","tcp"]
       start_interval: 1s

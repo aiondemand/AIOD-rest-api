@@ -6,6 +6,7 @@ from database.model import field_length
 
 class TextBase(SQLModel):
     plain: str | None = Field(
+        description="The text without formatting.",
         max_length=field_length.MAX_TEXT,
         sa_column=Column(TEXT),
         schema_extra={"example": "Plain text."},

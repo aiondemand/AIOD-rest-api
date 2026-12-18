@@ -145,6 +145,8 @@ class EducationalResource(EducationalResourceBase, AIResource, table=True):  # t
             default_factory_pydantic=list,
         )
         content: Optional[Text] = OneToOne(
+            description="The text of the educational resource, if it is not available "
+            "through a link.",
             deserializer=CastDeserializer(TextORM),
             on_delete_trigger_deletion_by="content_identifier",
         )
@@ -170,6 +172,7 @@ class EducationalResource(EducationalResourceBase, AIResource, table=True):  # t
             default_factory_pydantic=list,
         )
         location: list[Location] = ManyToMany(
+            description="Where the educational resource is given, for in-person teaching.",
             deserializer=CastDeserializerList(LocationORM),
             default_factory_pydantic=list,
         )

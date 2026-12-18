@@ -111,7 +111,12 @@ class AddressORM(AddressBase, table=True):  # type: ignore [call-arg]
 class Address(AddressBase):
     """A postal address"""
 
-    country: str | None
+    country: str | None = Field(
+        default=None,
+        description="The country of the address. Must be a term of the country taxonomy "
+        "(`GET /countries`).",
+        schema_extra={"example": "Germany"},
+    )
 
     @validator("country", pre=True)
     def use_country_name(cls, v) -> str | None:
@@ -152,5 +157,5 @@ class LocationORM(LocationBase, table=True):  # type: ignore [call-arg]
 class Location(LocationBase):
     """A physical location"""
 
-    address: Optional["Address"] = Field(default=None)
-    geo: Optional["Geo"] = Field(default=None)
+    address: Optional["Address"] = Field(default=None, description="The postal address.")
+    geo: Optional["Geo"] = Field(default=None, description="The geographic coordinates.")

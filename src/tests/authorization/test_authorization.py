@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 from starlette.testclient import TestClient
 
-from authentication import KeycloakUser, ADMIN_ROLE
+from authentication import KeycloakUser, ADMIN_ROLE, REVIEWER_ROLE
 from database.authorization import (
     PermissionType,
     user_can_read,
@@ -405,9 +405,9 @@ def test_submission_lock_reads_the_committed_status(publication):
         assert entry.status == EntryStatus.DRAFT
 
         with DbSession() as concurrent_session:
-            concurrent_session.get(Publication, identifier).aiod_entry.status = (
-                EntryStatus.SUBMITTED
-            )
+            concurrent_session.get(
+                Publication, identifier
+            ).aiod_entry.status = EntryStatus.SUBMITTED
             concurrent_session.commit()
 
         assert entry.status == EntryStatus.DRAFT, "The session still has the old status"
@@ -704,6 +704,84 @@ def test_reviewer_cannot_approve_own_submission(
             headers={"Authorization": "Fake token"},
         )
         assert response.status_code == HTTPStatus.FORBIDDEN, response.json()
+
+
+@pytest.mark.parametrize(
+    "roles", [(ADMIN_ROLE,), (ADMIN_ROLE, REVIEWER_ROLE)], ids=["admin", "admin-and-reviewer"]
+)
+def test_admin_can_review_submission_of_another_user(
+    roles: tuple[str, ...], publication: Publication, client: TestClient
+):
+    """The admin role gives write access to every asset, but does not make it an own asset."""
+    identifier = register_asset(publication, owner=ALICE, status=EntryStatus.SUBMITTED)
+    admin = kc_user_with_roles(*roles)
+
+    with logged_in_user(admin):
+        response = client.post(
+            "/reviews",
+            content=str(
+                ReviewCreate(decision=Decision.ACCEPTED, submission_identifier=1, comment="").json()
+            ),
+            headers={"Authorization": "Fake token"},
+        )
+    assert response.status_code == HTTPStatus.OK, response.json()
+
+    response = client.get(f"/publications/{identifier}")
+    assert response.status_code == HTTPStatus.OK, response.json()
+    assert response.json()["aiod_entry"]["status"] == EntryStatus.PUBLISHED
+
+
+def test_admin_sees_submissions_of_other_users(publication: Publication, client: TestClient):
+    """An administrator may review, so needs to see what there is to review."""
+    identifier = register_asset(publication, owner=ALICE, status=EntryStatus.SUBMITTED)
+    headers = {"Authorization": "Fake token"}
+
+    with logged_in_user(kc_user_with_roles(ADMIN_ROLE)):
+        submissions = client.get("/submissions?mode=pending", headers=headers)
+        submission = client.get("/submissions/1", headers=headers)
+
+    assert submissions.status_code == HTTPStatus.OK, submissions.json()
+    assert [s["identifier"] for s in submissions.json()] == [1]
+    assert submission.status_code == HTTPStatus.OK, submission.json()
+    assert [a["identifier"] for a in submission.json()["assets"]] == [identifier]
+
+
+def test_user_without_role_does_not_see_submissions_of_other_users(
+    publication: Publication, client: TestClient
+):
+    register_asset(publication, owner=ALICE, status=EntryStatus.SUBMITTED)
+    headers = {"Authorization": "Fake token"}
+
+    with logged_in_user(BOB):
+        submissions = client.get("/submissions?mode=pending", headers=headers)
+        submission = client.get("/submissions/1", headers=headers)
+
+    assert submissions.status_code == HTTPStatus.OK, submissions.json()
+    assert submissions.json() == []
+    assert submission.status_code == HTTPStatus.FORBIDDEN, submission.json()
+
+
+@pytest.mark.parametrize("permission", [PermissionType.WRITE, PermissionType.ADMIN])
+def test_admin_cannot_review_own_asset(
+    permission: PermissionType, publication: Publication, client: TestClient
+):
+    admin = _register_user_in_db(kc_user_with_roles(ADMIN_ROLE))
+    register_asset(publication, owner=ALICE, status=EntryStatus.SUBMITTED)
+    with DbSession() as session:
+        session.add(publication)
+        set_permission(admin, publication.aiod_entry, session, type_=permission)
+        session.commit()
+
+    with logged_in_user(admin):
+        response = client.post(
+            "/reviews",
+            content=str(
+                ReviewCreate(decision=Decision.ACCEPTED, submission_identifier=1, comment="").json()
+            ),
+            headers={"Authorization": "Fake token"},
+        )
+    assert response.status_code == HTTPStatus.FORBIDDEN, response.json()
+    assert "which you own or can edit" in response.json()["detail"]
 
 
 def test_permission_type_order():

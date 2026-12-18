@@ -22,6 +22,7 @@ import dataclasses
 import functools
 import logging
 import os
+from http import HTTPStatus
 
 from dotenv import load_dotenv
 from fastapi import HTTPException, Security, status
@@ -192,7 +193,8 @@ def get_user_by_sub(sub: str) -> KeycloakUser | None:
     try:
         user = keycloak_api().get_user(sub)
     except KeycloakGetError as e:
-        if e.error_message == "User not found":
+        # The message is the raw response body, e.g. b'{"error":"User not found"}'.
+        if e.response_code == HTTPStatus.NOT_FOUND:
             return None
         raise
     return KeycloakUser(
