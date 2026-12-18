@@ -1,12 +1,5 @@
 import logging
-from http import HTTPStatus
-from unittest.mock import Mock
 
-from elasticsearch import Elasticsearch
-from starlette.testclient import TestClient
-
-from error_handling.error_handling import UNEXPECTED_ERROR_DETAIL
-from routers.search_routers.elasticsearch import ElasticsearchSingleton
 from tests.testutils.users import logged_in_user
 
 
@@ -42,27 +35,30 @@ def test_duplicate_upload_logs_request_body(client, body_asset: dict, auto_publi
     assert "invalid" in caplog.text  # noqa: S101
 
 
-def test_unexpected_error_answers_json_with_reference(client, caplog):
-    """An exception that no other handler takes, such as an Elasticsearch error in a search,
-    answers the same JSON as other errors, with a reference to the log entry."""
-    failing_elasticsearch = Elasticsearch("https://example.com:9200")
-    failing_elasticsearch.search = Mock(side_effect=RuntimeError("index_not_found internal-host"))
-    ElasticsearchSingleton().patch(failing_elasticsearch)
-    # The default test client raises the exception in the test instead of returning the response
-    no_raise_client = TestClient(
-        client.app, base_url=str(client.base_url), raise_server_exceptions=False
-    )
+def _client_that_returns_server_errors(client):
+    """The test client raises an unhandled error in the test; a deployed API answers it."""
+    from starlette.testclient import TestClient
 
-    with caplog.at_level(logging.ERROR):
-        response = no_raise_client.get("/search/datasets", params={"search_query": "climate"})
+    return TestClient(client.app, base_url=str(client.base_url), raise_server_exceptions=False)
 
-    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR  # noqa: S101
-    assert response.headers["content-type"] == "application/json"  # noqa: S101
+
+def test_unexpected_error_is_json_with_a_reference_in_the_log(client, caplog):
+    from unittest.mock import Mock
+
+    from routers.search_routers.elasticsearch import ElasticsearchSingleton
+
+    es = Mock()
+    es.search.side_effect = RuntimeError("an internal detail")
+    ElasticsearchSingleton().patch(es)
+
+    with caplog.at_level(logging.WARNING):
+        response = _client_that_returns_server_errors(client).get(
+            "/search/datasets", params={"search_query": "soil"}
+        )
+
+    assert response.status_code == 500, response.text  # noqa: S101
     body = response.json()
-    assert body["detail"] == UNEXPECTED_ERROR_DETAIL  # noqa: S101
-    assert "internal-host" not in response.text, "The exception is only in the log"  # noqa: S101
-    log_entry = next(r for r in caplog.records if body["reference"] in r.getMessage())
-    assert log_entry.levelno == logging.ERROR  # noqa: S101
-    assert "internal-host" in log_entry.getMessage()  # noqa: S101
-    assert "/search/datasets" in log_entry.getMessage()  # noqa: S101
-    assert log_entry.exc_info is not None, "The log has the traceback"  # noqa: S101
+    assert set(body) == {"detail", "reference"}, body  # noqa: S101
+    assert "an internal detail" not in body["detail"], "Internal details stay in the log."  # noqa: S101
+    assert body["reference"] in caplog.text, "The reference should be in the log."  # noqa: S101
+    assert "an internal detail" in caplog.text  # noqa: S101

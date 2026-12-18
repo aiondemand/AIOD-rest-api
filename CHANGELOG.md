@@ -2,12 +2,11 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
-## (branch `issues-472-473-470-469-465-463`)
+## 2026-12-18 12:46 (UTC+02:00)
 
 ### Changed
 
 - The identifier of `POST /submissions/retract/{submission_identifier}` is an integer, like the one of `GET /submissions/{identifier}`: `/openapi.json` showed it as a string. An identifier that is not a number (e.g. `/submissions/retract/abc`) now answers `422 Unprocessable Entity`, like the `GET`; before, it answered `404 Not Found`, as if the submission did not exist.
-- **An unexpected error answers JSON with a reference**, like every other error: `{"detail": "Unexpected error while processing your request. Please report the reference to the maintainers.", "reference": "…"}`, with status `500`. Before, an exception other than our own errors and validation errors (e.g. an Elasticsearch error in a search, AIOD-452) answered the plain text `Internal Server Error`, without a reference. The API log has an `ERROR` entry with the same reference, the method, the path, the exception and its traceback: search the log for the reference a user reports.
 
 ### Fixed
 
@@ -20,7 +19,36 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 
 - Tests no longer affect each other: a test that fails inside `logged_in_user` logs the user out, and the submission rate limit is reset before every test. Two tests that sort by date no longer fail when the system clock gives two requests the same time.
 
-## (branch `aidp-dev-issues-394-455-460-461-462`)
+## 2026-12-18 12:21 (UTC+02:00)
+
+### Added
+
+- New `asset_identifier` filter on `GET /submissions`: only the submissions that hold that asset. With `mode=pending`, a client finds the submission to retract before it changes or deletes an asset under review, in one request. Before, it had to read the pending submissions one by one with `GET /submissions/{identifier}`. Administrators of the asset also find submissions that another user made, because they may retract them. Without the filter, the list does not change, and users still only see their own submissions (reviewers and platform administrators see all).
+
+### Changed
+
+- **`GET /assets/{identifier}` and `GET /search/{assets}` with `get_all=true` return image files only with `get_image=true`**, like `GET /organisations/{identifier}` and `GET /submissions/{identifier}`. Before, they always returned every image as base64: on staging, an organisation was 320,985 bytes through `/assets` and 1,017 bytes through `/organisations` (2026-11-03). A client that needs the files adds `get_image=true`, or uses `GET /organisations/{identifier}/image`. The deprecated `GET /agents/{identifier}`, `GET /ai_resources/{identifier}` and `GET /ai_assets/{identifier}` do the same.
+
+### Fixed
+
+- **Platform administrators can review submissions.** `POST /reviews` accepted users with the `admin_aiod_resources` role, and then refused all of them with "which you own", because that role gives write access to every asset. Now an administrator can review the assets of others. Nobody, administrator or not, can review an asset they own or can edit through the asset's own permissions. Administrators without the reviewer role can also see what to review: `GET /submissions` lists the submissions of all users, and `GET /submissions/{identifier}` returns them. Before, they only saw their own.
+- `GET /user/{user}/resources` answers `404 Not Found` for an unknown subject identifier. Before, it answered `500`. When Keycloak refuses the user lookup, the `500` now names the missing role. **Deployment:** the service account of the API's Keycloak client (`service-account-aiod-api`) needs the role `view-users` of the client `realm-management`. Without it, the route answers `500` for every user. It was added on staging and production on 2026-12-17; dev already had it.
+- The Logstash pipelines connect to the `host` and `port` of `[database]` in the configuration (`sqlserver:3306` by default). Before, they always connected to `aiod-metadata-catalogue-mysql-svc`, the Kubernetes service name of MySQL, which only worked in Docker Compose through a network alias of the MySQL service. The alias is removed: in a local setup, run `./scripts/build.sh` and `./scripts/up.sh`, or Logstash cannot reach MySQL. **Deployment:** on Kubernetes, the Logstash setup job needs the API's configuration, or it connects to `sqlserver`: mount the API's ConfigMap as `/app/config.override.toml` before the job runs an image with this change.
+- **Every `500 Internal Server Error` is JSON with a `reference`**, like the other errors, and the log has the same reference with the error. Before, an unexpected error answered 21 bytes of plain text, so a user's report could not be found in the log.
+- `GET /search/{assets}` answers `200` with no results when Elasticsearch has no index for the type, and `503 Service Unavailable` when Elasticsearch cannot be reached. Before, both answered `500`: on staging for services (its index was missing), on dev for every type (dev has no Elasticsearch).
+- Assets with a very long text value (e.g. a long HTML description) are found by search. Elasticsearch rejected them: 2 news were missing on production, staging and dev. **Deployment:** the setup job (`es_logstash_setup`) updates the existing indices; restart Logstash afterwards to index the assets that were rejected.
+- When the delete of an asset under review is refused, the message names the pending submission of the asset. Before, it could name an older submission, whose retraction fails. ([#761](https://github.com/aiondemand/AIOD-rest-api/issues/761), from [#762](https://github.com/aiondemand/AIOD-rest-api/pull/762))
+
+### Internal
+
+- The tests of the Elasticsearch setup can run from any folder. Before, they failed when `pytest` ran from the root of the repository.
+
+### Documentation
+
+- The API documentation describes every field that a client sends to create an asset. About 20 fields had no description, most of them shared by every asset type, e.g. `name`, `description`, `is_part_of`, `has_part`, `relevant_resource`, `relevant_to`, `license`, `distribution`, `content` and `location`. The descriptions are based on those of the upload template of the metadata catalogue. Only `aiod_entry` and the `copyright` and `description` of a distribution have no description yet.
+- The upload guide explains how to find the pending submission of an asset. The authentication guide explains which submissions platform administrators can view and review.
+
+## 2026-12-10 13:00 (UTC+02:00)
 
 ### Added
 

@@ -44,6 +44,8 @@ These are the roles the metadata catalogue uses (`*` in a role indicates its def
 
  * `review_aiod_resources`: identifies the user as having permission to view asset submissions and review them.
  * `admin_aiod_resources`: treats the user as an owner of every asset on the platform.
+   The user can also view all submissions and review them, except those of assets that the
+   user owns or can edit through the asset's own permissions.
  * `read_*`: allows the user read access to all assets on the platform, regardless of the asset-specific permissions.
  * `update_*`: allows the user update permission for all assets on the platform, regardless of the asset-specific permissions.
  * `delete_*`: allows the user delete permission for all assets on the platform, regardless of the asset-specific permissions.

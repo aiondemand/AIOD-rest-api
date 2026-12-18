@@ -10,7 +10,12 @@ from sqlmodel import select, Session
 from starlette import status
 
 from authentication import KeycloakUser, get_user_or_raise
-from database.authorization import register_user, user_can_administer, user_can_write
+from database.authorization import (
+    PermissionType,
+    register_user,
+    user_can_administer,
+    user_is_granted,
+)
 from database.session import DbSession, get_session
 from database.review import (
     Submission,
@@ -30,6 +35,11 @@ from routers.link_visibility import hide_unpublished_links
 from database.model.helper_functions import get_asset_type_by_abbreviation
 from dependencies.rate_limiter import check_submission_rate_limit
 from versioning import Version
+
+
+def _may_review(user: KeycloakUser) -> bool:
+    """Whether the user may see and review the submissions of all users."""
+    return user.is_reviewer or user.is_admin
 
 
 def create(url_prefix: str, version: Version) -> APIRouter:
@@ -59,7 +69,7 @@ def create(url_prefix: str, version: Version) -> APIRouter:
                 status_code=HTTPStatus.NOT_FOUND,
                 detail=f"No submission with identifier {identifier} found.",
             )
-        if not user.is_reviewer and submission.requestee_identifier != user._subject_identifier:
+        if not _may_review(user) and submission.requestee_identifier != user._subject_identifier:
             raise HTTPException(
                 status_code=HTTPStatus.FORBIDDEN,
                 detail=f"You do not have permission to view submission "
@@ -100,7 +110,10 @@ def create(url_prefix: str, version: Version) -> APIRouter:
     router.get(
         "/submissions",
         tags=["Reviewing"],
-        description="List all assets submitted for review.",
+        description="List the submissions for review. Reviewers and platform administrators "
+        "see the submissions of all users, other users see only their own. With "
+        "`asset_identifier`, only the submissions that hold that asset are listed, and "
+        "administrators of the asset also see those that another user made.",
         response_model=Sequence[SubmissionBase],
     )(list_submissions)
 
@@ -128,10 +141,32 @@ class ListMode(enum.StrEnum):
     COMPLETED = enum.auto()
 
 
+def _filter_submissions(
+    submissions: Any,
+    *,
+    from_requestee: str | None,
+    asset_identifier: str | None,
+) -> Any:
+    if from_requestee is not None:
+        submissions = submissions.where(Submission.requestee_identifier == from_requestee)
+    if asset_identifier is not None:
+        holds_asset = (
+            select(1)
+            .where(
+                AssetReview.review_identifier == Submission.identifier,
+                AssetReview.asset_identifier == asset_identifier,
+            )
+            .exists()
+        )
+        submissions = submissions.where(holds_asset)
+    return submissions
+
+
 def _get_single_submission(
     *,
     which: Literal[ListMode.NEWEST, ListMode.OLDEST],
     from_requestee: str | None = None,
+    asset_identifier: str | None = None,
 ) -> Submission | None:
     with DbSession() as session:
         has_review = select(1).where(Submission.identifier == Review.submission_identifier).exists()
@@ -142,9 +177,9 @@ def _get_single_submission(
             submissions = submissions.order_by(*(column.desc() for column in order))  # type: ignore[attr-defined]
         else:
             submissions = submissions.order_by(*order)
-        if from_requestee is not None:
-            submissions = submissions.where(Submission.requestee_identifier == from_requestee)
-
+        submissions = _filter_submissions(
+            submissions, from_requestee=from_requestee, asset_identifier=asset_identifier
+        )
         return session.scalars(submissions).first()
 
 
@@ -152,6 +187,7 @@ def _get_submissions_by_state(
     *,
     which: Literal[ListMode.COMPLETED, ListMode.PENDING, ListMode.ALL],
     from_requestee: str | None = None,
+    asset_identifier: str | None = None,
 ) -> Sequence[Submission]:
     with DbSession() as session:
         has_review = select(1).where(Submission.identifier == Review.submission_identifier).exists()
@@ -160,22 +196,55 @@ def _get_submissions_by_state(
             submissions = submissions.where(~has_review)
         if which == ListMode.COMPLETED:
             submissions = submissions.where(has_review)
-        if from_requestee is not None:
-            submissions = submissions.where(Submission.requestee_identifier == from_requestee)
+        submissions = _filter_submissions(
+            submissions, from_requestee=from_requestee, asset_identifier=asset_identifier
+        )
         return session.scalars(submissions).all()
+
+
+def _can_administer_submitted_asset(user: KeycloakUser, asset_identifier: str) -> bool:
+    """Whether the user is an administrator of this asset, and the asset was ever submitted."""
+    with DbSession() as session:
+        query = (
+            select(AIoDEntryORM)
+            .join(AssetReview, AssetReview.aiod_entry_identifier == AIoDEntryORM.identifier)
+            .where(AssetReview.asset_identifier == asset_identifier)
+        )
+        aiod_entry = session.scalars(query).first()
+        return aiod_entry is not None and user_can_administer(user, aiod_entry)
 
 
 def list_submissions(
     mode: ListMode = ListMode.NEWEST,
+    asset_identifier: str | None = Query(  # noqa: B008
+        default=None,
+        description="Optional. Only list the submissions that hold the asset with this "
+        "identifier. Use it with `mode=pending` to find the submission to retract before "
+        "the asset can be changed or deleted.",
+        examples=["pub_n8DhfFgMYv4beBnVurHa13ZS"],
+    ),
     user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
 ) -> Sequence[Submission]:
+    # Administrators of an asset may retract its submission, also if another user made it (see
+    # retract_submission), so they must be able to find it.
+    sees_all_users = _may_review(user) or (
+        asset_identifier is not None and _can_administer_submitted_asset(user, asset_identifier)
+    )
+    user_filter = None if sees_all_users else user._subject_identifier
     # mypy does not do type narrowing properly: https://github.com/python/mypy/issues/12535
-    user_filter = None if user.is_reviewer else user._subject_identifier
     if mode in [ListMode.NEWEST, ListMode.OLDEST]:
-        submission = _get_single_submission(which=mode, from_requestee=user_filter)  # type: ignore[arg-type]
+        submission = _get_single_submission(
+            which=mode,  # type: ignore[arg-type]
+            from_requestee=user_filter,
+            asset_identifier=asset_identifier,
+        )
         return [submission] if submission else []
     if mode in [ListMode.PENDING, ListMode.COMPLETED, ListMode.ALL]:
-        return _get_submissions_by_state(which=mode, from_requestee=user_filter)  # type: ignore[arg-type]
+        return _get_submissions_by_state(
+            which=mode,  # type: ignore[arg-type]
+            from_requestee=user_filter,
+            asset_identifier=asset_identifier,
+        )
     raise ValueError(f"`mode` should be one of {ListMode!r} but is {mode!r}.")
 
     return submission
@@ -240,7 +309,7 @@ def _review_resource(
     user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
     session: Session = Depends(get_session),  # noqa: B008
 ):
-    if not (user.is_reviewer or user.is_admin):
+    if not _may_review(user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You must have reviewing privileges to use this endpoint.",
@@ -263,12 +332,15 @@ def _review_resource(
         aiod_entry = cast(
             AIoDEntryORM, session.get(AIoDEntryORM, asset_to_review.aiod_entry_identifier)
         )
-        if user_can_write(user, aiod_entry):
+        # Ownership comes from the asset's permissions only: the admin role gives write
+        # access to every asset, and would otherwise keep every administrator from reviewing.
+        if user_is_granted(user, aiod_entry, at_least=PermissionType.WRITE):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=(
                     f"Review request contains asset {asset_to_review.asset_identifier!r}, "
-                    "which you own. You do not have permission to review your own assets."
+                    "which you own or can edit. You do not have permission to review your "
+                    "own assets."
                 ),
             )
 

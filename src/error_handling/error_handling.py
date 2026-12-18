@@ -59,7 +59,7 @@ async def http_exception_handler(request, exc):
     content = error.dict()
 
     log_level = logging.DEBUG
-    if exc.status_code == HTTPStatus.INTERNAL_SERVER_ERROR:
+    if exc.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
         log_level = logging.WARNING
     # Only read the body and build the message when it is logged: it is dropped otherwise
     if logging.getLogger().isEnabledFor(log_level):
@@ -80,27 +80,27 @@ async def http_exception_handler(request, exc):
     return JSONResponse(content, status_code=exc.status_code)
 
 
-UNEXPECTED_ERROR_DETAIL = (
-    "Unexpected error while processing your request. "
-    "Please report the reference to the maintainers."
-)
-
-
-async def unexpected_exception_handler(request, exc: Exception):
-    """For every exception that no other handler takes: the same JSON as other errors, with a
-    reference to the log entry. The response does not contain the exception, which can include
-    internal details; the log has it, with the traceback."""
+async def unhandled_exception_handler(request, exc: Exception):
+    """Every error that no other handler answers: a 500 as JSON with a reference, like the
+    other errors, so a user's report can be found in the log. The response does not contain
+    the error itself: it can contain internal details."""
     reference = uuid.uuid4().hex
-    log_message = json.dumps(
-        {
-            "reference": reference,
-            "exception": repr(exc),
-            "method": request.scope["method"],
-            "path": request.scope["path"],
-        }
+    logging.error(
+        json.dumps(
+            {
+                "reference": reference,
+                "exception": f"{exc!r}",
+                "method": request.scope["method"],
+                "path": request.scope["path"],
+            }
+        ),
+        exc_info=exc,
     )
-    logging.error(log_message, exc_info=exc)
-    error = ErrorSchema(detail=UNEXPECTED_ERROR_DETAIL, reference=reference)
+    error = ErrorSchema(
+        detail="Unexpected error while processing your request. If it persists, please "
+        "contact the maintainers and mention the reference.",
+        reference=reference,
+    )
     return JSONResponse(error.dict(), status_code=HTTPStatus.INTERNAL_SERVER_ERROR)
 
 

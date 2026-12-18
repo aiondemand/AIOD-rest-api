@@ -49,7 +49,11 @@ AIParadigm = create_taxonomy(
 
 
 class AIResourceBase(AIoDConceptBase, metaclass=abc.ABCMeta):
-    name: str = Field(max_length=NORMAL, schema_extra={"example": "The name of this resource"})
+    name: str = Field(
+        description="The name or title of the resource.",
+        max_length=NORMAL,
+        schema_extra={"example": "The name of this resource"},
+    )
     date_published: datetime | None = Field(
         description="The datetime (utc) on which this resource was first published on an external "
         "platform. Note the difference between `.aiod_entry.date_created` and "
@@ -122,6 +126,7 @@ class AIResource(AIResourceBase, AIoDConcept, metaclass=abc.ABCMeta):
             on_delete_trigger_deletion_by="ai_resource_id",
         )
         description: Optional[Text] = OneToOne(
+            description="A short, informative description of the resource.",
             deserializer=CastDeserializer(TextORM),
             on_delete_trigger_deletion_by="description_identifier",
         )
@@ -237,24 +242,33 @@ class AIResource(AIResourceBase, AIoDConcept, metaclass=abc.ABCMeta):
         )
 
         is_part_of: list[str] = ManyToMany(
+            description="Identifiers of the AIoD resources that this resource is part of. Each "
+            "of them lists this resource in its `has_part`.",
             default_factory_pydantic=list,
             deserializer=FindByIdentifierDeserializerList(AIResourceORM),
             _serializer=AttributeSerializer("identifier"),
             deserialized_path="ai_resource_identifier",
         )
         has_part: list[str] = ManyToMany(
+            description="Identifiers of the AIoD resources that are part of this resource. Each of "
+            "them lists this resource in its `is_part_of`.",
             default_factory_pydantic=list,
             deserializer=FindByIdentifierDeserializerList(AIResourceORM),
             _serializer=AttributeSerializer("identifier"),
             deserialized_path="ai_resource_identifier",
         )
         relevant_resource: list[str] = ManyToMany(
+            description="Identifiers of other AIoD resources that are relevant to this resource. "
+            "Each of them lists this resource in its `relevant_to`.",
             default_factory_pydantic=list,
             deserializer=FindByIdentifierDeserializerList(AIResourceORM),
             _serializer=AttributeSerializer("identifier"),
             deserialized_path="ai_resource_identifier",
         )
         relevant_to: list[str] = ManyToMany(
+            description="Identifiers of the AIoD resources that this resource is relevant to, "
+            "e.g. the project it belongs to. Each of them lists this resource in its "
+            "`relevant_resource`.",
             default_factory_pydantic=list,
             deserializer=FindByIdentifierDeserializerList(AIResourceORM),
             _serializer=AttributeSerializer("identifier"),

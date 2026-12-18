@@ -1,6 +1,8 @@
 import abc
+import logging
 from typing import TypeVar, Generic, Any, Type, Literal, Annotated, TypeAlias, Callable
 
+from elasticsearch import NotFoundError, TransportError
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 from pydantic.generics import GenericModel
@@ -14,6 +16,7 @@ from database.session import DbSession
 from error_handling import as_http_exception
 from database.model.help_versions import get_versioned_resource
 from versioning import Version
+from .helper_functions import GET_IMAGE_DESCRIPTION, remove_image_bytes
 from .link_visibility import hide_unpublished_links
 from .search_routers.elasticsearch import ElasticsearchSingleton
 
@@ -175,6 +178,10 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
                     "If false, only the indexed information is returned.",
                 ),
             ] = False,
+            get_image: Annotated[
+                bool,
+                Query(description=GET_IMAGE_DESCRIPTION + " Only used with `get_all=true`."),
+            ] = False,
         ):
             try:
                 with DbSession() as session:
@@ -231,15 +238,31 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
             else:
                 sort = {"_score": {"order": "desc"}}
 
-            result = ElasticsearchSingleton().client.search(
-                index=self.es_index, query=query, from_=offset, size=limit, sort=sort
-            )
+            try:
+                result = ElasticsearchSingleton().client.search(
+                    index=self.es_index, query=query, from_=offset, size=limit, sort=sort
+                )
+            except NotFoundError as e:
+                if e.error != "index_not_found_exception":
+                    raise
+                # Logstash creates an index when it indexes the first asset of its type: no
+                # index means that no asset of this type is published (yet).
+                logging.warning(f"Elasticsearch has no index {self.es_index!r}: no results.")
+                result = {"hits": {"total": {"value": 0}, "hits": []}}
+            except TransportError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Search is not available at the moment. Please try again later.",
+                ) from e
             total_hits = result["hits"]["total"]["value"]
             resources: list[read_class] = []  # type: ignore[valid-type]
             if get_all:
                 identifiers = [hit["_source"]["identifier"] for hit in result["hits"]["hits"]]
                 resources = self._db_query(
-                    versioned_resource.orm_to_read, self.resource_class, identifiers
+                    versioned_resource.orm_to_read,
+                    self.resource_class,
+                    identifiers,
+                    get_image=get_image,
                 )
             else:
                 resources = [
@@ -260,6 +283,8 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
         orm_to_read: Callable[[Type[AIoDConcept]], Type[SQLModel]],
         resource_class: RESOURCE,
         identifiers: list[str],
+        *,
+        get_image: bool = False,
     ) -> list[SQLModel]:
         try:
             with DbSession() as session:
@@ -279,6 +304,8 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
                 # Search only returns published assets, and has no user: show the links as
                 # they are shown to anyone.
                 hide_unpublished_links(session, resources_read, user=None)
+                if not get_image:
+                    remove_image_bytes(resources_read)
                 return resources_read
         except Exception as e:
             raise as_http_exception(e)  # noqa: B904

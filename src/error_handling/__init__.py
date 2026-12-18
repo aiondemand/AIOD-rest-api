@@ -1,1 +1,5 @@
-from error_handling.error_handling import as_http_exception, http_exception_handler  # noqa:F401
+from error_handling.error_handling import (  # noqa:F401
+    as_http_exception,
+    http_exception_handler,
+    unhandled_exception_handler,
+)

@@ -7,7 +7,7 @@ name: Docker - build, test, push
 on:
   pull_request:
     paths:
-      - '.github/workflows/docker-image.yml'
+      - '.github/workflows/dockerized-tests.yml'
       - 'pyproject.toml'
       - 'Dockerfile'
 

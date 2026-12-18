@@ -75,8 +75,14 @@ class AIAsset(AIAssetBase, AIResource, metaclass=abc.ABCMeta):
             default_factory_orm=lambda type_: AIAssetTable(type=type_),
             on_delete_trigger_deletion_by="ai_asset_id",
         )
-        distribution: list[Distribution] = OneToMany(default_factory_pydantic=list)
+        distribution: list[Distribution] = OneToMany(
+            description="The files of the asset, or the pages where they can be obtained, each "
+            "with its link (`content_url`) and format.",
+            default_factory_pydantic=list,
+        )
         license: Optional[str] = ManyToOne(
+            description="The licence under which the asset may be used. Must be a term of the "
+            "licence taxonomy (`GET /licenses`).",
             identifier_name="license_identifier",
             _serializer=AttributeSerializer("name"),
             deserializer=FindByNameDeserializer(License),

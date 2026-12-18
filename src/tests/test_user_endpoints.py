@@ -20,7 +20,6 @@ from tests.testutils.users import (
     ALICE,
     BOB,
 )
-from tests.testutils.default_instances import publication_factory, publication
 from versioning import Version
 
 
@@ -48,10 +47,14 @@ def test_my_resources_shows_published_assets(client: TestClient, publication: Pu
     with logged_in_user(ALICE):
         response = client.get("/user/resources", headers={"Authorization": "fake token"})
     assert response.status_code == HTTPStatus.OK
-    assert len(response.json()["publication"]) == 1, "Published assets should be included in this view."
+    assert len(response.json()["publication"]) == 1, (
+        "Published assets should be included in this view."
+    )
 
 
-def test_my_resources_shows_mixed_assets(client: TestClient, publication: Publication, organisation: Organisation) -> None:
+def test_my_resources_shows_mixed_assets(
+    client: TestClient, publication: Publication, organisation: Organisation
+) -> None:
     register_asset(publication, owner=ALICE, status=EntryStatus.DRAFT)
     register_asset(organisation, owner=ALICE, status=EntryStatus.PUBLISHED)
     with logged_in_user(ALICE):
@@ -68,11 +71,17 @@ def test_my_resources_shows_mixed_assets(client: TestClient, publication: Public
     dataset_property = "legal_name"
     publication_property = "isbn"
 
-    assert dataset_property in org and publication_property in pub, "Assets should report properties unique to their type"
-    assert dataset_property not in pub and publication_property not in org, "Assets should not report properties they do not have"
+    assert dataset_property in org and publication_property in pub, (
+        "Assets should report properties unique to their type"
+    )
+    assert dataset_property not in pub and publication_property not in org, (
+        "Assets should not report properties they do not have"
+    )
 
 
-def test_my_resources_shows_only_own_resources(client: TestClient, publication_factory: Callable[[], Publication]) -> None:
+def test_my_resources_shows_only_own_resources(
+    client: TestClient, publication_factory: Callable[[], Publication]
+) -> None:
     register_asset(publication_factory(), owner=ALICE, status=EntryStatus.DRAFT)
     register_asset(publication_factory(), owner=ALICE, status=EntryStatus.PUBLISHED)
     register_asset(publication_factory(), owner=BOB, status=EntryStatus.PUBLISHED)
@@ -86,7 +95,9 @@ def test_my_resources_shows_only_own_resources(client: TestClient, publication_f
         assert len(response.json()["publication"]) == 1
 
 
-def test_my_resources_counts_only_if_admin(client: TestClient, publication_factory: Callable[[], Publication]) -> None:
+def test_my_resources_counts_only_if_admin(
+    client: TestClient, publication_factory: Callable[[], Publication]
+) -> None:
     asset_one = publication_factory()
     identifier_one = register_asset(asset_one, owner=ALICE, status=EntryStatus.PUBLISHED)
     asset_two = publication_factory()
@@ -96,9 +107,24 @@ def test_my_resources_counts_only_if_admin(client: TestClient, publication_facto
 
     with DbSession() as session:
         register_user(BOB, session)
-        set_permission(BOB, session.get(Publication, identifier_one).aiod_entry, session, type_=PermissionType.READ)
-        set_permission(BOB, session.get(Publication, identifier_two).aiod_entry, session, type_=PermissionType.WRITE)
-        set_permission(BOB, session.get(Publication, identifier_three).aiod_entry, session, type_=PermissionType.ADMIN)
+        set_permission(
+            BOB,
+            session.get(Publication, identifier_one).aiod_entry,
+            session,
+            type_=PermissionType.READ,
+        )
+        set_permission(
+            BOB,
+            session.get(Publication, identifier_two).aiod_entry,
+            session,
+            type_=PermissionType.WRITE,
+        )
+        set_permission(
+            BOB,
+            session.get(Publication, identifier_three).aiod_entry,
+            session,
+            type_=PermissionType.ADMIN,
+        )
         session.commit()
 
     with logged_in_user(BOB):
@@ -126,17 +152,25 @@ def test_my_resources_paginates(client: TestClient, publication_factory: Publica
 
         response = client.get("/user/resources?offset=1", headers={"Authorization": "fake token"})
         assert response.status_code == HTTPStatus.OK
-        assert len(response.json()["publication"]) == 2, "Using an offset can reduce the amount of returned results."
+        assert len(response.json()["publication"]) == 2, (
+            "Using an offset can reduce the amount of returned results."
+        )
         msg = "Increasing offset should lead to different assets."
         assert first_asset not in [pub["identifier"] for pub in response.json()["publication"]], msg
 
-        response = client.get("/user/resources?offset=1&limit=1", headers={"Authorization": "fake token"})
+        response = client.get(
+            "/user/resources?offset=1&limit=1", headers={"Authorization": "fake token"}
+        )
         assert response.status_code == HTTPStatus.OK
-        assert len(response.json()["publication"]) == 1, "Offset and limit should be able to be used together."
+        assert len(response.json()["publication"]) == 1, (
+            "Offset and limit should be able to be used together."
+        )
 
 
 @pytest.mark.versions(Version.V2)
-def test_my_resources_no_limit_default_in_v2(client: TestClient, publication_factory: Publication) -> None:
+def test_my_resources_no_limit_default_in_v2(
+    client: TestClient, publication_factory: Publication
+) -> None:
     for _ in range(11):  # The default pagination limit is 10
         register_asset(publication_factory(), owner=ALICE, status=EntryStatus.PUBLISHED)
 
@@ -147,7 +181,9 @@ def test_my_resources_no_limit_default_in_v2(client: TestClient, publication_fac
 
 
 @pytest.mark.versions(Version.LATEST)
-def test_my_resources_limit_default_in_latest(client: TestClient, publication_factory: Publication) -> None:
+def test_my_resources_limit_default_in_latest(
+    client: TestClient, publication_factory: Publication
+) -> None:
     for _ in range(11):  # The default pagination limit is 10
         register_asset(publication_factory(), owner=ALICE, status=EntryStatus.PUBLISHED)
 
@@ -185,7 +221,9 @@ def _keycloak_mock(request_mock: responses.RequestsMock) -> None:
 
 
 @pytest.mark.parametrize("user", [ALICE.name, ALICE._subject_identifier])
-def test_other_user_resources_as_admin(client: TestClient, publication_factory: Callable[[], Publication], user: str) -> None:
+def test_other_user_resources_as_admin(
+    client: TestClient, publication_factory: Callable[[], Publication], user: str
+) -> None:
     register_asset(publication_factory(), owner=ALICE, status=EntryStatus.DRAFT)
     register_asset(publication_factory(), owner=ALICE, status=EntryStatus.PUBLISHED)
     register_asset(publication_factory(), owner=BOB, status=EntryStatus.PUBLISHED)
@@ -193,17 +231,23 @@ def test_other_user_resources_as_admin(client: TestClient, publication_factory: 
     with responses.RequestsMock(assert_all_requests_are_fired=False) as request_mock:
         _keycloak_mock(request_mock)
         with logged_in_user(kc_user_with_roles(ADMIN_ROLE)):
-            response = client.get(f"/user/{user}/resources", headers={"Authorization": "fake token"})
+            response = client.get(
+                f"/user/{user}/resources", headers={"Authorization": "fake token"}
+            )
 
     assert response.status_code == HTTPStatus.OK, response.json()
     msg = "An admin should see the assets of the requested user only, drafts included."
     assert len(response.json()["publication"]) == 2, msg
 
 
-def test_other_user_resources_forbidden_for_non_admin(client: TestClient, publication: Publication) -> None:
+def test_other_user_resources_forbidden_for_non_admin(
+    client: TestClient, publication: Publication
+) -> None:
     register_asset(publication, owner=ALICE, status=EntryStatus.PUBLISHED)
     with logged_in_user(BOB):
-        response = client.get(f"/user/{ALICE.name}/resources", headers={"Authorization": "fake token"})
+        response = client.get(
+            f"/user/{ALICE.name}/resources", headers={"Authorization": "fake token"}
+        )
     assert response.status_code == HTTPStatus.FORBIDDEN
 
 
@@ -232,3 +276,56 @@ def test_other_user_resources_unknown_user(client: TestClient) -> None:
             response = client.get("/user/nobody/resources", headers={"Authorization": "fake token"})
 
     assert response.status_code == HTTPStatus.NOT_FOUND
+
+
+def _keycloak_token_mock(request_mock: responses.RequestsMock) -> None:
+    cached_api_token = path_test_resources() / "authentication" / "admin_connect.json"
+    with cached_api_token.open("r") as f:
+        connect_response = json.load(f)
+    request_mock.add(
+        responses.POST,
+        "http://keycloak:8080/aiod-auth/realms/aiod/protocol/openid-connect/token",
+        json=connect_response,
+    )
+
+
+def test_other_user_resources_unknown_subject_identifier(client: TestClient) -> None:
+    unknown = "00000000-0000-0000-0000-000000000000"
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as request_mock:
+        _keycloak_token_mock(request_mock)
+        request_mock.add(  # what Keycloak 26 answers for an unknown id
+            responses.GET,
+            f"http://keycloak:8080/aiod-auth/admin/realms/aiod/users/{unknown}",
+            json={"error": "User not found"},
+            status=HTTPStatus.NOT_FOUND,
+        )
+        with logged_in_user(kc_user_with_roles(ADMIN_ROLE)):
+            response = client.get(
+                f"/user/{unknown}/resources", headers={"Authorization": "fake token"}
+            )
+
+    assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
+
+
+@pytest.mark.parametrize("user", [ALICE.name, ALICE._subject_identifier])
+def test_other_user_resources_names_missing_keycloak_role(client: TestClient, user: str) -> None:
+    """Without realm-management view-users, Keycloak answers 403 to every user lookup."""
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as request_mock:
+        _keycloak_token_mock(request_mock)
+        for url in [
+            "http://keycloak:8080/aiod-auth/admin/realms/aiod/users?username=alice&max=1&exact=True",
+            f"http://keycloak:8080/aiod-auth/admin/realms/aiod/users/{ALICE._subject_identifier}",
+        ]:
+            request_mock.add(
+                responses.GET,
+                url,
+                json={"error": "HTTP 403 Forbidden"},
+                status=HTTPStatus.FORBIDDEN,
+            )
+        with logged_in_user(kc_user_with_roles(ADMIN_ROLE)):
+            response = client.get(
+                f"/user/{user}/resources", headers={"Authorization": "fake token"}
+            )
+
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR, response.json()
+    assert "view-users" in response.json()["detail"]
