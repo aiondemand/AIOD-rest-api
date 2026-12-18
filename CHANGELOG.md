@@ -11,7 +11,7 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 
 ### Changed
 
-- **`GET /assets/{identifier}` and `GET /search/{assets}` with `get_all=true` return image files only with `get_image=true`**, like `GET /organisations/{identifier}` and `GET /submissions/{identifier}`. Before, they always returned every image as base64: on staging, an organisation was 320,985 bytes through `/assets` and 1,017 bytes through `/organisations` (2026-11-03). A client that needs the files adds `get_image=true`, or uses `GET /organisations/{identifier}/image`.
+- **`GET /assets/{identifier}` and `GET /search/{assets}` with `get_all=true` return image files only with `get_image=true`**, like `GET /organisations/{identifier}` and `GET /submissions/{identifier}`. Before, they always returned every image as base64: on staging, an organisation was 320,985 bytes through `/assets` and 1,017 bytes through `/organisations` (2026-11-03). A client that needs the files adds `get_image=true`, or uses `GET /organisations/{identifier}/image`. The deprecated `GET /agents/{identifier}`, `GET /ai_resources/{identifier}` and `GET /ai_assets/{identifier}` do the same.
 
 ### Fixed
 
