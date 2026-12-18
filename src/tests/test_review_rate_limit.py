@@ -27,16 +27,7 @@ def _make_user(
     return KeycloakUser(name=name, roles=roles, _subject_identifier=subject_id)
 
 
-@pytest.fixture(autouse=True)
-def _clear_rate_limit_state():
-    """Ensure a clean rate limiter state for every test."""
-    _submission_timestamps.clear()
-    yield
-    _submission_timestamps.clear()
-
-
 class TestSubmissionRateLimit:
-
     def test_allows_submissions_within_limit(self):
         """Submissions at or below the limit should pass."""
         user = _make_user()
@@ -61,9 +52,7 @@ class TestSubmissionRateLimit:
         expired = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(
             seconds=WINDOW_SECONDS + 1
         )
-        _submission_timestamps[user._subject_identifier] = deque(
-            [expired] * MAX_SUBMISSIONS
-        )
+        _submission_timestamps[user._subject_identifier] = deque([expired] * MAX_SUBMISSIONS)
         # All expired — should succeed
         check_submission_rate_limit(user)
         assert len(_submission_timestamps[user._subject_identifier]) == 1
@@ -102,9 +91,7 @@ class TestSubmissionRateLimit:
         expired = now - datetime.timedelta(seconds=WINDOW_SECONDS + 1)
         recent = now - datetime.timedelta(seconds=60)
         # 5 expired + 4 recent = 9 — under the limit
-        _submission_timestamps[user._subject_identifier] = deque(
-            [expired] * 5 + [recent] * 4
-        )
+        _submission_timestamps[user._subject_identifier] = deque([expired] * 5 + [recent] * 4)
         check_submission_rate_limit(user)
         # 5 expired cleaned, 4 recent + 1 new = 5
         assert len(_submission_timestamps[user._subject_identifier]) == 5

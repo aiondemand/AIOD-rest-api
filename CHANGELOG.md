@@ -2,6 +2,23 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
+## 2026-12-18 12:46 (UTC+02:00)
+
+### Changed
+
+- The identifier of `POST /submissions/retract/{submission_identifier}` is an integer, like the one of `GET /submissions/{identifier}`: `/openapi.json` showed it as a string. An identifier that is not a number (e.g. `/submissions/retract/abc`) now answers `422 Unprocessable Entity`, like the `GET`; before, it answered `404 Not Found`, as if the submission did not exist.
+
+### Fixed
+
+- `POST` and `PUT /organisations/{identifier}/image` and `/projects/{identifier}/image` answer `404 Not Found` for an organisation or project that does not exist. Before, they answered `500 Internal Server Error`: the error handling of these routes failed on the `404`, because the resource it refers to was never found.
+- **An asset can no longer link to itself.** A `PUT` with the asset's own identifier in `has_part`, `is_part_of`, `relevant_resource` or `relevant_to` now answers `422 Unprocessable Entity`, and nothing is changed. Before, it answered `200 OK`, and the asset could list itself on both sides (e.g. in `has_part` and `is_part_of`). Self-links that are already stored are not removed: they stay until the asset is saved without them.
+- `POST /bookmarks` only accepts assets that the user can read. It answers `404 Not Found` for a deleted asset, also if the user bookmarked it before it was deleted, and `403 Forbidden` for a draft or submitted asset that the user may not see. Before, it answered `200 OK` and stored the bookmark. Bookmarks that are already stored are not removed: `GET /bookmarks` still lists them, and `DELETE /bookmarks` removes them.
+- `GET /submissions?mode=oldest` sorts by date. Before, it had no sorting, so it was not guaranteed to return the submission that waits the longest. `oldest` and `newest` use the identifier to decide between submissions with the same date.
+
+### Internal
+
+- Tests no longer affect each other: a test that fails inside `logged_in_user` logs the user out, and the submission rate limit is reset before every test. Two tests that sort by date no longer fail when the system clock gives two requests the same time.
+
 ## 2026-12-18 12:21 (UTC+02:00)
 
 ### Added

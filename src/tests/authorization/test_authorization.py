@@ -16,7 +16,7 @@ from database.authorization import (
     Permission,
 )
 from database.model.concept.aiod_entry import AIoDEntryORM, EntryStatus
-from database.review import Decision, ReviewCreate
+from database.review import Decision, ReviewCreate, Submission
 from database.session import DbSession
 from database.model.knowledge_asset.publication import Publication
 from routers.resource_router import lock_entry_for_submission
@@ -394,6 +394,34 @@ def test_retrieving_single_submission_works(
         assert queue.json()[0]["identifier"] == asset, reason
 
 
+@pytest.mark.parametrize(
+    ("days", "oldest", "newest"),
+    [
+        ((2, 3, 1), 3, 2),  # The order of the dates differs from the order of the identifiers
+        ((1, 1, 1), 1, 3),  # The identifier decides between submissions with the same date
+    ],
+)
+def test_single_submission_is_selected_by_date(
+    client: TestClient,
+    publication_factory,
+    days: tuple[int, ...],
+    oldest: int,
+    newest: int,
+):
+    for _ in days:
+        register_asset(publication_factory(), owner=ALICE, status=EntryStatus.SUBMITTED)
+    with DbSession() as session:
+        for identifier, day in enumerate(days, start=1):
+            session.get(Submission, identifier).request_date = datetime(2026, 1, day, tzinfo=UTC)
+        session.commit()
+
+    with logged_in_user(REVIEWER):
+        for mode, expected in [(ListMode.OLDEST, oldest), (ListMode.NEWEST, newest)]:
+            queue = client.get(f"/submissions?mode={mode}", headers={"Authorization": "Fake token"})
+            assert queue.status_code == HTTPStatus.OK, queue.json()
+            assert [submission["identifier"] for submission in queue.json()] == [expected], mode
+
+
 def test_submission_lock_reads_the_committed_status(publication):
     """A concurrent submission must see the status that another submission committed.
 
@@ -445,6 +473,25 @@ def test_retract_unknown_submission(client):
         )
     assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
     assert response.json()["detail"] == "Submission 999999 not found."
+
+
+def test_retract_rejects_identifier_that_is_not_an_integer(client):
+    with logged_in_user(ALICE):
+        response = client.post("/submissions/retract/abc", headers={"Authorization": "Fake token"})
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, response.json()
+
+
+def test_submission_identifier_is_an_integer_in_the_openapi_spec(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    prefix = client.version.prefix
+    retract = paths[f"{prefix}/submissions/retract/{{submission_identifier}}"]["post"]["parameters"]
+    get = paths[f"{prefix}/submissions/{{identifier}}"]["get"]["parameters"]
+    assert {p["name"]: p["schema"]["type"] for p in retract if p["in"] == "path"} == {
+        "submission_identifier": "integer"
+    }
+    assert {p["name"]: p["schema"]["type"] for p in get if p["in"] == "path"} == {
+        "identifier": "integer"
+    }
 
 
 def test_user_needs_only_one_asset_to_retract(client, publication_factory):

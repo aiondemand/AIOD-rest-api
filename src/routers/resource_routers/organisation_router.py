@@ -127,10 +127,11 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
         user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
     ):
         validate_image_type(file)
+        # Outside the try: its except uses `resource`, so the 404 of a missing resource must be
+        # raised before the try, or the except fails on `resource` and answers 500.
+        resource = _get_resource(session, identifier)
 
         try:
-            resource = _get_resource(session, identifier)
-
             _check_user_can_edit(user, resource)
 
             # Donot allow image upload with same name.
@@ -175,10 +176,11 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
         user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
     ):
         validate_image_type(file)
+        # Outside the try: its except uses `resource`, so the 404 of a missing resource must be
+        # raised before the try, or the except fails on `resource` and answers 500.
+        resource = _get_resource(session, identifier)
 
         try:
-            resource = _get_resource(session, identifier)
-
             _check_user_can_edit(user, resource)
 
             existing_media = next((m for m in resource.media if m.name == name), None)

@@ -3,17 +3,20 @@ import logging
 import sqlalchemy.exc
 from fastapi import APIRouter, Depends, HTTPException
 from typing import List, cast
+from sqlalchemy.sql.operators import is_
 from sqlmodel import Session, select, Field, SQLModel
 
 from authentication import KeycloakUser, get_user_or_raise
 from database.session import get_session
 from database.authorization import register_user
 from database.model.bookmark.bookmark import Bookmark
+from database.model.concept.concept import AIoDConcept
 from http import HTTPStatus
 from datetime import datetime
 
 from dependencies.pagination import PaginationParams
 from database.model.helper_functions import get_asset_type_by_abbreviation
+from routers.resource_router import raise_if_cannot_read
 from versioning import Version
 
 
@@ -58,8 +61,9 @@ def create(url_prefix: str = "", version: Version = Version.LATEST) -> APIRouter
         path,
         tags=["User"],
         response_model=BookmarkRead,
-        description="Add the asset to the logged-in user's bookmarks."
-        "If it was already bookmarked, return the existing bookmark.",
+        description="Add the asset to the logged-in user's bookmarks. "
+        "If it was already bookmarked, return the existing bookmark. "
+        "Only assets that the user can read can be bookmarked.",
         status_code=HTTPStatus.OK,
     )
     def create_bookmark(
@@ -67,11 +71,13 @@ def create(url_prefix: str = "", version: Version = Version.LATEST) -> APIRouter
         user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
         session: Session = Depends(get_session),  # noqa: B008
     ) -> BookmarkRead:
-        if not resource_identifier_exists_in_database(resource_identifier, session):
+        asset = _get_asset_or_none(resource_identifier, session)
+        if asset is None:
             raise HTTPException(
                 status_code=HTTPStatus.NOT_FOUND,
                 detail=f"Resource {resource_identifier} does not exist.",
             )
+        raise_if_cannot_read(asset.aiod_entry, user)
 
         register_user(user, session)
         try:
@@ -114,13 +120,13 @@ def create(url_prefix: str = "", version: Version = Version.LATEST) -> APIRouter
     return router
 
 
-def resource_identifier_exists_in_database(resource_identifier: str, session: Session) -> bool:
-    """
-    Returns True if the given identifier exists in any of the tables.
-    """
-    asset_type = get_asset_type_by_abbreviation().get(resource_identifier.split("_")[0], None)
-    if asset_type:
-        query = select(asset_type).where(asset_type.identifier == resource_identifier)
-        return session.exec(query).first() is not None
-
-    return False
+def _get_asset_or_none(identifier: str, session: Session) -> AIoDConcept | None:
+    """Return the asset of any type with this identifier, or None if it is unknown or deleted."""
+    asset_type = get_asset_type_by_abbreviation().get(identifier.split("_")[0], None)
+    if asset_type is None:
+        return None
+    query = select(asset_type).where(
+        asset_type.identifier == identifier,
+        is_(asset_type.date_deleted, None),
+    )
+    return session.exec(query).first()

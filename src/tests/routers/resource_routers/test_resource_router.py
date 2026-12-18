@@ -3,11 +3,11 @@ from datetime import datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
+from freezegun import freeze_time
 from starlette.testclient import TestClient
 
 from dependencies.sorting import SortDirection, Sort
 from tests.testutils.users import (
-    register_asset,
     bypass_reviewer_publish_everything,
     set_everything_to_draft,
 )
@@ -87,26 +87,30 @@ def test_happy_path_with_filters(
     ],
 )
 def test_happy_path_with_sorting(
-        client: TestClient,
-        mocked_privileged_token: Mock,
-        body_asset: dict,
-        resource_type,
-        auto_publish: None,
+    client: TestClient,
+    mocked_privileged_token: Mock,
+    body_asset: dict,
+    resource_type,
+    auto_publish: None,
 ):
     # We set up the resources so that the order of `date_created` and `date_modified` are
-    # different, to assess if the `sort` (by property) parameter works later
-    first = client.post(
-        f"/{resource_type}", json=body_asset, headers={"Authorization": "Fake token"}
-    ).json()["identifier"]
-    second = client.post(
-        f"/{resource_type}", json=body_asset, headers={"Authorization": "Fake token"}
-    ).json()["identifier"]
+    # different, to assess if the `sort` (by property) parameter works later. Every request has
+    # its own date: the system clock may give two requests in a row the same time.
+    with freeze_time("2026-01-01"):
+        first = client.post(
+            f"/{resource_type}", json=body_asset, headers={"Authorization": "Fake token"}
+        ).json()["identifier"]
+    with freeze_time("2026-01-02"):
+        second = client.post(
+            f"/{resource_type}", json=body_asset, headers={"Authorization": "Fake token"}
+        ).json()["identifier"]
     set_everything_to_draft()  # Owners can only edit drafts
-    response = client.put(
-        f"/{resource_type}/{first}",
-        json=body_asset,
-        headers={"Authorization": "Fake token"},
-    )
+    with freeze_time("2026-01-03"):
+        response = client.put(
+            f"/{resource_type}/{first}",
+            json=body_asset,
+            headers={"Authorization": "Fake token"},
+        )
     assert response.status_code == 200, response.json()
     bypass_reviewer_publish_everything()  # So that the anonymous GET below can see them
 
@@ -129,4 +133,4 @@ def test_happy_path_with_sorting(
             case Sort.DATE_CREATED, SortDirection.DESC:
                 assert [r["identifier"] for r in resources] == [second, first]
             case _:
-                assert False, f"Unknown sort strategy: ({sort}, {direction})"
+                pytest.fail(f"Unknown sort strategy: ({sort}, {direction})")

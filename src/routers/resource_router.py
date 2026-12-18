@@ -36,6 +36,7 @@ from dependencies.rate_limiter import check_submission_rate_limit
 from routers.link_visibility import (
     hide_unpublished_links,
     keep_hidden_links,
+    raise_if_linked_to_itself,
     raise_if_links_are_full,
 )
 from routers.untrusted_content import check_untrusted_content
@@ -581,6 +582,8 @@ class ResourceRouter(abc.ABC):
                         )
 
                     raise_if_not_editable(resource, user, self.resource_name_plural)
+                    # Before adding the hidden links: only check the links that the user sent
+                    raise_if_linked_to_itself(identifier, resource_create_instance)
                     keep_hidden_links(session, resource, resource_create_instance, user)
                     raise_if_links_are_full(session, resource, resource_create_instance)
                     # TODO: Versioning, probably need to change the Create instance into
