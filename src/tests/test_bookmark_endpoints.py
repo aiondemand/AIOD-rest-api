@@ -3,7 +3,11 @@ from http import HTTPStatus
 import pytest
 from starlette.testclient import TestClient
 
-from tests.testutils.users import logged_in_user, ALICE
+from authentication import ADMIN_ROLE
+from database.authorization import PermissionType, set_permission
+from database.model.concept.aiod_entry import EntryStatus
+from database.model.helper_functions import get_asset_by_identifier
+from tests.testutils.users import logged_in_user, kc_user_with_roles, ALICE, BOB
 from database.model.bookmark.bookmark import Bookmark
 from database.session import DbSession
 from tests.testutils.users import register_asset, register_user
@@ -45,6 +49,100 @@ def test_create_bookmark_for_non_existing_resource(client: TestClient) -> None:
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert response.json()["detail"] == f"Resource wrong_indetifier does not exist."
+
+
+def _delete_asset(identifier: str, client: TestClient) -> None:
+    with logged_in_user(kc_user_with_roles(ADMIN_ROLE)):
+        response = client.delete(
+            f"/persons/{identifier}", headers={"Authorization": "fake token"}
+        )
+    assert response.status_code == HTTPStatus.OK
+
+
+def _bookmarked_identifiers(client: TestClient) -> list[str]:
+    response = client.get("/bookmarks", headers={"Authorization": "fake token"})
+    assert response.status_code == HTTPStatus.OK
+    return [bookmark["resource_identifier"] for bookmark in response.json()]
+
+
+def test_create_bookmark_for_deleted_asset(client: TestClient, person: Person) -> None:
+    identifier = register_asset(person, owner=ALICE)
+    _delete_asset(identifier, client)
+
+    with logged_in_user(ALICE):
+        response = client.post(
+            f"/bookmarks?resource_identifier={identifier}",
+            headers={"Authorization": "fake token"},
+        )
+        assert response.status_code == HTTPStatus.NOT_FOUND
+        assert response.json()["detail"] == f"Resource {identifier} does not exist."
+        assert _bookmarked_identifiers(client) == []
+
+
+def test_bookmark_can_be_removed_after_asset_is_deleted(
+    client: TestClient, person: Person
+) -> None:
+    identifier = register_asset(person)
+    with logged_in_user(ALICE):
+        response = client.post(
+            f"/bookmarks?resource_identifier={identifier}",
+            headers={"Authorization": "fake token"},
+        )
+        assert response.status_code == HTTPStatus.OK
+    _delete_asset(identifier, client)
+
+    with logged_in_user(ALICE):
+        response = client.delete(
+            f"/bookmarks?resource_identifier={identifier}",
+            headers={"Authorization": "fake token"},
+        )
+        assert response.status_code == HTTPStatus.OK
+        assert _bookmarked_identifiers(client) == []
+
+
+@pytest.mark.parametrize("status", [EntryStatus.DRAFT, EntryStatus.SUBMITTED])
+def test_create_bookmark_for_unpublished_asset_of_other_user(
+    client: TestClient, person: Person, status: EntryStatus
+) -> None:
+    identifier = register_asset(person, owner=BOB, status=status)
+
+    with logged_in_user(ALICE):
+        response = client.post(
+            f"/bookmarks?resource_identifier={identifier}",
+            headers={"Authorization": "fake token"},
+        )
+        assert response.status_code == HTTPStatus.FORBIDDEN
+        assert response.json()["detail"] == "You are not allowed to view this resource."
+        assert _bookmarked_identifiers(client) == []
+
+
+def test_create_bookmark_for_own_draft(client: TestClient, person: Person) -> None:
+    identifier = register_asset(person, owner=ALICE, status=EntryStatus.DRAFT)
+
+    with logged_in_user(ALICE):
+        response = client.post(
+            f"/bookmarks?resource_identifier={identifier}",
+            headers={"Authorization": "fake token"},
+        )
+        assert response.status_code == HTTPStatus.OK
+        assert _bookmarked_identifiers(client) == [identifier]
+
+
+def test_create_bookmark_for_shared_draft(client: TestClient, person: Person) -> None:
+    identifier = register_asset(person, owner=BOB, status=EntryStatus.DRAFT)
+    with DbSession() as session:
+        register_user(ALICE, session)
+        _, asset = get_asset_by_identifier(identifier, session)
+        set_permission(ALICE, asset.aiod_entry, session, type_=PermissionType.READ)
+        session.commit()
+
+    with logged_in_user(ALICE):
+        response = client.post(
+            f"/bookmarks?resource_identifier={identifier}",
+            headers={"Authorization": "fake token"},
+        )
+        assert response.status_code == HTTPStatus.OK
+        assert _bookmarked_identifiers(client) == [identifier]
 
 
 def test_create_duplicate(
