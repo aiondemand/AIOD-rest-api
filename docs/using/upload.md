@@ -182,7 +182,9 @@ the submissions, such as those that still require a review (i.e., pending submis
 by querying `submissions?mode=pending`.
 Please refer to the endpoint documentation for other options.
 
-Users are only ever able to view information about their own submissions.
+Users are only ever able to view information about their own submissions, except that
+administrators of an asset can also [find the submissions of that asset](#retracting-a-submission)
+that another user made.
 While it is registered in the database which user requested the submission,
 this information is not revealed to the reviewer. That is to say, it is a
 double-blind review process (though in general the content of the metadata
@@ -198,6 +200,7 @@ If you know the asset but not its submission, you can find the pending submissio
 the asset with the `asset_identifier` query parameter, for example
 `submissions?mode=pending&asset_identifier=case_n8DhfFgMYv4beBnVurHa13ZS`.
 The `identifier` of the submission in the response is the `SUBMISSION_IDENTIFIER` to retract.
+This also works if another user submitted the asset, as long as you are an administrator of the asset.
 
 A retracted submission is treated the same as a rejected submission. The asset is put back
 into draft status and will not be reviewed until you submit a new review request.

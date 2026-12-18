@@ -107,7 +107,8 @@ def create(url_prefix: str, version: Version) -> APIRouter:
         tags=["Reviewing"],
         description="List the submissions for review. A reviewer sees the submissions of all "
         "users, other users see only their own. With `asset_identifier`, only the submissions "
-        "that hold that asset are listed.",
+        "that hold that asset are listed, and administrators of the asset also see those that "
+        "another user made.",
         response_model=Sequence[SubmissionBase],
     )(list_submissions)
 
@@ -192,6 +193,18 @@ def _get_submissions_by_state(
         return session.scalars(submissions).all()
 
 
+def _can_administer_submitted_asset(user: KeycloakUser, asset_identifier: str) -> bool:
+    """Whether the user is an administrator of this asset, and the asset was ever submitted."""
+    with DbSession() as session:
+        query = (
+            select(AIoDEntryORM)
+            .join(AssetReview, AssetReview.aiod_entry_identifier == AIoDEntryORM.identifier)
+            .where(AssetReview.asset_identifier == asset_identifier)
+        )
+        aiod_entry = session.scalars(query).first()
+        return aiod_entry is not None and user_can_administer(user, aiod_entry)
+
+
 def list_submissions(
     mode: ListMode = ListMode.NEWEST,
     asset_identifier: str | None = Query(  # noqa: B008
@@ -203,8 +216,13 @@ def list_submissions(
     ),
     user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
 ) -> Sequence[Submission]:
+    # Administrators of an asset may retract its submission, also if another user made it (see
+    # retract_submission), so they must be able to find it.
+    sees_all_users = user.is_reviewer or (
+        asset_identifier is not None and _can_administer_submitted_asset(user, asset_identifier)
+    )
+    user_filter = None if sees_all_users else user._subject_identifier
     # mypy does not do type narrowing properly: https://github.com/python/mypy/issues/12535
-    user_filter = None if user.is_reviewer else user._subject_identifier
     if mode in [ListMode.NEWEST, ListMode.OLDEST]:
         submission = _get_single_submission(
             which=mode,  # type: ignore[arg-type]

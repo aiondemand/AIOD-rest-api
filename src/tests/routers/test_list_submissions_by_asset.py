@@ -9,9 +9,20 @@ import pytest
 from httpx import Response
 from starlette.testclient import TestClient
 
+from authentication import ADMIN_ROLE
+from database.authorization import PermissionType, register_user, set_permission
 from database.model.concept.aiod_entry import EntryStatus
+from database.model.helper_functions import get_asset_by_identifier
+from database.session import DbSession
 from dependencies.rate_limiter import _submission_timestamps
-from tests.testutils.users import ALICE, BOB, REVIEWER, logged_in_user, register_asset
+from tests.testutils.users import (
+    ALICE,
+    BOB,
+    REVIEWER,
+    kc_user_with_roles,
+    logged_in_user,
+    register_asset,
+)
 
 HEADERS = {"Authorization": "Fake token"}
 
@@ -37,6 +48,14 @@ def _retract(client: TestClient, submission: int) -> None:
     with logged_in_user(ALICE):
         response = client.post(f"/submissions/retract/{submission}", headers=HEADERS)
     assert response.status_code == HTTPStatus.OK, response.json()  # noqa: S101
+
+
+def _share(identifier: str, user, permission: PermissionType) -> None:
+    with DbSession() as session:
+        register_user(user, session)
+        _, asset = get_asset_by_identifier(identifier, session)
+        set_permission(user, asset.aiod_entry, session, type_=permission)
+        session.commit()
 
 
 def _list(client: TestClient, user, **params) -> Response:
@@ -115,6 +134,56 @@ def test_filter_does_not_show_the_submissions_of_another_user(
     _submit(client, asset)
 
     response = _list(client, BOB, mode="pending", asset_identifier=asset)
+
+    assert _identifiers(response) == []  # noqa: S101
+
+
+@pytest.mark.parametrize("mode", ["pending", "newest", "oldest", "all"])
+def test_administrator_of_the_asset_finds_the_submission_of_another_user(
+    client: TestClient, publication_factory, mode: str
+):
+    asset = register_asset(publication_factory(), owner=ALICE, status=EntryStatus.DRAFT)
+    other = register_asset(publication_factory(), owner=ALICE, status=EntryStatus.DRAFT)
+    _share(asset, BOB, PermissionType.ADMIN)
+    pending = _submit(client, asset)
+    _submit(client, other)  # Bob has no permission on this asset
+
+    found = _identifiers(_list(client, BOB, mode=mode, asset_identifier=asset))
+    assert found == [pending]  # noqa: S101
+    assert _identifiers(_list(client, BOB, mode=mode, asset_identifier=other)) == []  # noqa: S101
+    assert _identifiers(_list(client, BOB, mode=mode)) == []  # noqa: S101
+
+    with logged_in_user(BOB):
+        response = client.post(f"/submissions/retract/{pending}", headers=HEADERS)
+    assert response.status_code == HTTPStatus.OK, response.json()  # noqa: S101
+
+
+def test_platform_administrator_finds_the_submission_of_another_user(
+    client: TestClient, publication_factory
+):
+    asset = register_asset(publication_factory(), owner=ALICE, status=EntryStatus.DRAFT)
+    pending = _submit(client, asset)
+
+    response = _list(client, kc_user_with_roles(ADMIN_ROLE), mode="pending", asset_identifier=asset)
+
+    assert _identifiers(response) == [pending]  # noqa: S101
+
+
+@pytest.mark.parametrize("permission", [PermissionType.READ, PermissionType.WRITE])
+def test_other_permissions_do_not_show_the_submission_of_another_user(
+    client: TestClient, publication_factory, permission: PermissionType
+):
+    asset = register_asset(publication_factory(), owner=ALICE, status=EntryStatus.DRAFT)
+    _share(asset, BOB, permission)
+    _submit(client, asset)
+
+    response = _list(client, BOB, mode="pending", asset_identifier=asset)
+
+    assert _identifiers(response) == []  # noqa: S101
+
+
+def test_filter_gives_nothing_for_an_unknown_asset(client: TestClient):
+    response = _list(client, ALICE, mode="pending", asset_identifier="unknown")
 
     assert _identifiers(response) == []  # noqa: S101
 
