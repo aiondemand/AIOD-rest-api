@@ -2,11 +2,10 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
-## (branch `fix/aiodp-dev-jira`)
+## 2026-12-18 12:21 (UTC+02:00)
 
 ### Added
 
-- The API documentation describes every field that a client sends to create an asset. About 20 fields had no description, most of them shared by every asset type, e.g. `name`, `description`, `is_part_of`, `has_part`, `relevant_resource`, `relevant_to`, `license`, `distribution`, `content` and `location`. The descriptions are based on those of the upload template of the metadata catalogue. Only `aiod_entry` and the `copyright` and `description` of a distribution have no description yet.
 - New `asset_identifier` filter on `GET /submissions`: only the submissions that hold that asset. With `mode=pending`, a client finds the submission to retract before it changes or deletes an asset under review, in one request. Before, it had to read the pending submissions one by one with `GET /submissions/{identifier}`. Administrators of the asset also find submissions that another user made, because they may retract them. Without the filter, the list does not change, and users still only see their own submissions (reviewers and platform administrators see all).
 
 ### Changed
@@ -23,7 +22,16 @@ Changes to the AIoD REST API, newest first. Sections with a time are pushes to t
 - Assets with a very long text value (e.g. a long HTML description) are found by search. Elasticsearch rejected them: 2 news were missing on production, staging and dev. **Deployment:** the setup job (`es_logstash_setup`) updates the existing indices; restart Logstash afterwards to index the assets that were rejected.
 - When the delete of an asset under review is refused, the message names the pending submission of the asset. Before, it could name an older submission, whose retraction fails. ([#761](https://github.com/aiondemand/AIOD-rest-api/issues/761), from [#762](https://github.com/aiondemand/AIOD-rest-api/pull/762))
 
-## (branch `aidp-dev-issues-394-455-460-461-462`)
+### Internal
+
+- The tests of the Elasticsearch setup can run from any folder. Before, they failed when `pytest` ran from the root of the repository.
+
+### Documentation
+
+- The API documentation describes every field that a client sends to create an asset. About 20 fields had no description, most of them shared by every asset type, e.g. `name`, `description`, `is_part_of`, `has_part`, `relevant_resource`, `relevant_to`, `license`, `distribution`, `content` and `location`. The descriptions are based on those of the upload template of the metadata catalogue. Only `aiod_entry` and the `copyright` and `description` of a distribution have no description yet.
+- The upload guide explains how to find the pending submission of an asset. The authentication guide explains which submissions platform administrators can view and review.
+
+## 2026-12-10 13:00 (UTC+02:00)
 
 ### Added
 
