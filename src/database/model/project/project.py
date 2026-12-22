@@ -11,7 +11,6 @@ from database.model.helper_functions import many_to_many_link_factory
 from database.model.relationships import ManyToMany, ManyToOne
 from database.model.serializers import (
     AttributeSerializer,
-    VersionAwareAttributeSerializer,
     FindByIdentifierDeserializerList,
 )
 from database.identifiers import IDENTIFIER_TYPE

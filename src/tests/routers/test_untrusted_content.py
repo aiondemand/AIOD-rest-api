@@ -74,10 +74,16 @@ def test_unsafe_content_urls(url: str):
 @pytest.mark.parametrize(
     "html,expected",
     [
-        ("<p>A <strong>formatted</strong> description.</p>", "<p>A <strong>formatted</strong> description.</p>"),
+        (
+            "<p>A <strong>formatted</strong> description.</p>",
+            "<p>A <strong>formatted</strong> description.</p>",
+        ),
         ("<p>Hello</p><script>alert(1)</script>", "<p>Hello</p>"),
         ('<img src="x" onerror="alert(1)">', '<img src="x">'),
-        ('<a href="javascript:alert(1)">click</a>', '<a rel="noopener noreferrer nofollow">click</a>'),
+        (
+            '<a href="javascript:alert(1)">click</a>',
+            '<a rel="noopener noreferrer nofollow">click</a>',
+        ),
         (
             '<a href="https://www.example.com">link</a>',
             '<a href="https://www.example.com" rel="noopener noreferrer nofollow">link</a>',
@@ -156,7 +162,12 @@ def test_unsafe_content_url_is_rejected(
         ("datasets", "same_as", "www.example.com", "same_as"),
         ("datasets", "same_as", "https://www.example.com/ ", "same_as"),
         ("datasets", "same_as", "\u00a0https://www.example.com", "same_as"),
-        ("datasets", "relevant_link", ["https://a.example", "javascript:alert(1)"], "relevant_link[1]"),  # noqa: E501
+        (
+            "datasets",
+            "relevant_link",
+            ["https://a.example", "javascript:alert(1)"],
+            "relevant_link[1]",
+        ),
         ("projects", "same_as", "NA", "same_as"),
         ("projects", "relevant_link", ["http://localhost/admin"], "relevant_link[0]"),
         ("projects", "funding_link", "ftp://example.com/funding", "funding_link"),
@@ -241,7 +252,10 @@ def test_content_html_is_sanitized(client: TestClient):
     "stored_url,detail",
     [
         ("javascript:alert(1)", "The content url of this distribution is not a valid http(s) url."),
-        ("http://169.254.169.254/latest/meta-data/", "The content url of this distribution is not a valid http(s) url."),
+        (
+            "http://169.254.169.254/latest/meta-data/",
+            "The content url of this distribution is not a valid http(s) url.",
+        ),
         (None, "This distribution has no content url."),
     ],
 )
@@ -268,7 +282,9 @@ def test_content_redirects_to_safe_url(client: TestClient, dataset: Dataset):
 
 def test_content_endpoint_documents_the_redirect(client: TestClient):
     openapi = client.get("openapi.json").json()
-    content_paths = [path for path in openapi["paths"] if path.endswith("/datasets/{identifier}/content")]
+    content_paths = [
+        path for path in openapi["paths"] if path.endswith("/datasets/{identifier}/content")
+    ]
     assert content_paths, list(openapi["paths"])
     operation = openapi["paths"][content_paths[0]]["get"]
 
