@@ -50,7 +50,8 @@ class ProjectBase(AIResourceBase):
     funding_link: str | None = Field(
         description=(
             "Link with information about the funding, e.g., "
-            "to the project's EU Funding & Tenders portal page."
+            "to the project's EU Funding & Tenders portal page. It must be an http or https url "
+            "with a public host name and without a username or password."
         ),
         schema_extra={
             "example": "https://cordis.europa.eu/programme/id/HORIZON_HORIZON-CL4-2021-HUMAN-01-02/en"  # noqa: E501

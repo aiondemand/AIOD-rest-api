@@ -19,6 +19,10 @@ from database.model.ai_asset.distribution import DistributionBase
 from database.model.ai_resource.text import TextBase
 
 ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
+# Fields with one link (same_as on every type, funding_link on projects, registration_link on
+# events) and with a list of links (relevant_link on every type). They are checked like content_url.
+LINK_FIELDS = frozenset({"same_as", "funding_link", "registration_link"})
+LINK_LIST_FIELDS = frozenset({"relevant_link"})
 
 ALLOWED_HTML_TAGS = frozenset(
     {
@@ -154,13 +158,19 @@ def check_untrusted_content(resource: Any) -> None:
     """
     Check and clean the user-provided content of a resource sent with a POST or PUT request.
 
-    - Every `content_url` of a distribution or media item must be a safe http(s) URL
-      (see `is_safe_content_url`), otherwise a 422 is raised.
+    - Every `content_url` of a distribution or media item, and every link in `LINK_FIELDS` and
+      `LINK_LIST_FIELDS`, must be a safe http(s) URL (see `is_safe_content_url`), otherwise a 422
+      is raised. An empty link ("") counts as no link: connectors and existing assets send it.
     - Every `html` of a text field (e.g. `description`, `content`) is sanitized in place.
     """
     for field_name in resource.__fields__:
         value = getattr(resource, field_name, None)
-        if isinstance(value, TextBase):
+        if field_name in LINK_FIELDS:
+            _raise_if_unsafe_link(value, field_name)
+        elif field_name in LINK_LIST_FIELDS:
+            for index, link in enumerate(value or []):
+                _raise_if_unsafe_link(link, f"{field_name}[{index}]")
+        elif isinstance(value, TextBase):
             if value.html:
                 value.html = sanitize_html(value.html)
         elif isinstance(value, list):
@@ -170,10 +180,19 @@ def check_untrusted_content(resource: Any) -> None:
                     and item.content_url is not None
                     and not is_safe_content_url(item.content_url)
                 ):
-                    raise HTTPException(
-                        status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
-                        detail=(
-                            f"Invalid `{field_name}[{index}].content_url`: it must be an http or "
-                            "https URL with a public host name, and without credentials."
-                        ),
-                    )
+                    raise _invalid_url(f"{field_name}[{index}].content_url")
+
+
+def _raise_if_unsafe_link(link: str | None, location: str) -> None:
+    if link and not is_safe_content_url(link):
+        raise _invalid_url(location)
+
+
+def _invalid_url(location: str) -> HTTPException:
+    return HTTPException(
+        status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+        detail=(
+            f"Invalid `{location}`: it must be an http or https URL with a public host name, "
+            "and without credentials."
+        ),
+    )

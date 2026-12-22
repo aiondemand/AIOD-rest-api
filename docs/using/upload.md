@@ -61,9 +61,12 @@ Some fields are checked when you send a `POST` or `PUT` request:
 
   * A request body may be at most 2 MB. Larger requests are rejected with a `413` response.
 
-  * Every `content_url` (in `distribution` and `media`) must be an `http` or `https` url
-    with a public host name, and without a username or password in it. Other urls are
-    rejected with a `422` response.
+  * Every `content_url` (in `distribution` and `media`), `same_as`, `relevant_link`,
+    `funding_link` (projects) and `registration_link` (events) must be an `http` or `https`
+    url with a public host name, and without a username or password in it. Other urls,
+    including urls without a scheme (`www.example.com`) or with spaces around them, are
+    rejected with a `422` response. An empty `same_as`, `funding_link` or
+    `registration_link` (`""`) counts as no link.
   * Every `html` text (e.g., `description.html`) is cleaned: elements and attributes that
     can run code, such as `<script>` or `onerror`, are removed. Formatting is kept.
     The `class` attribute is removed, except for the classes of the texts migrated from

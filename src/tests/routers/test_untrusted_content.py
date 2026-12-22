@@ -150,6 +150,67 @@ def test_unsafe_content_url_is_rejected(
         assert stored.aiod_entry.status == EntryStatus.PUBLISHED, "a rejected PUT changes nothing"
 
 
+@pytest.mark.parametrize(
+    "path,field,value,location",
+    [
+        ("datasets", "same_as", "www.example.com", "same_as"),
+        ("datasets", "same_as", "https://www.example.com/ ", "same_as"),
+        ("datasets", "same_as", "\u00a0https://www.example.com", "same_as"),
+        ("datasets", "relevant_link", ["https://a.example", "javascript:alert(1)"], "relevant_link[1]"),  # noqa: E501
+        ("projects", "same_as", "NA", "same_as"),
+        ("projects", "relevant_link", ["http://localhost/admin"], "relevant_link[0]"),
+        ("projects", "funding_link", "ftp://example.com/funding", "funding_link"),
+        ("events", "registration_link", "http://169.254.169.254/latest/", "registration_link"),
+        ("events", "registration_link", "https://user:pw@example.com/form", "registration_link"),
+    ],
+)
+def test_unsafe_link_is_rejected(
+    client: TestClient, path: str, field: str, value: str | list[str], location: str
+):
+    with logged_in_user():
+        response = client.post(f"/{path}", json={"name": "asset", field: value}, headers=HEADERS)
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, response.json()
+    assert f"`{location}`" in response.json()["detail"]
+
+
+def test_unsafe_link_is_rejected_on_put(client: TestClient, body_asset: dict, dataset: Dataset):
+    body = copy.deepcopy(body_asset)
+    body["same_as"] = "www.example.com"
+    identifier = register_asset(dataset)
+    with logged_in_user():
+        response = client.put(f"/datasets/{identifier}", json=body, headers=HEADERS)
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, response.json()
+    assert "`same_as`" in response.json()["detail"]
+    with DbSession() as session:
+        assert session.get(Dataset, identifier).same_as != "www.example.com"
+
+
+@pytest.mark.parametrize(
+    "path,field,value",
+    [
+        ("datasets", "same_as", "https://www.example.com/dataset"),
+        ("datasets", "relevant_link", ["https://a.example/x", "http://b.example/y"]),
+        ("projects", "funding_link", "https://cordis.europa.eu/project/id/101070000"),
+        ("events", "registration_link", "https://example.com/registration-form"),
+        # Empty links count as no link: connectors and existing assets send them.
+        ("datasets", "same_as", ""),
+        ("projects", "funding_link", ""),
+        ("events", "registration_link", ""),
+    ],
+)
+def test_safe_or_empty_link_is_accepted(
+    client: TestClient, path: str, field: str, value: str | list[str]
+):
+    with logged_in_user():
+        response = client.post(f"/{path}", json={"name": "asset", field: value}, headers=HEADERS)
+        assert response.status_code == HTTPStatus.OK, response.json()
+        stored = client.get(f"/{path}/{response.json()['identifier']}", headers=HEADERS).json()
+    if isinstance(value, list):
+        assert sorted(stored[field]) == sorted(value)
+    else:
+        assert stored.get(field, "") == value
+
+
 def test_html_is_sanitized_on_post_and_put(client: TestClient, body_asset: dict):
     body = copy.deepcopy(body_asset)
     body["description"] = {"html": "<p>Air quality</p><script>steal()</script>"}

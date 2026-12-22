@@ -65,7 +65,8 @@ class AIResourceBase(AIoDConceptBase, metaclass=abc.ABCMeta):
     )
     same_as: str | None = Field(
         description="Url of a reference Web page that unambiguously indicates this resource's "
-        "identity.",
+        "identity. It must be an http or https url with a public host name and without a "
+        "username or password.",
         max_length=NORMAL,
         default=None,
         schema_extra={"example": "https://www.example.com/resource/this_resource"},
@@ -156,7 +157,8 @@ class AIResource(AIResourceBase, AIoDConcept, metaclass=abc.ABCMeta):
         relevant_link: list[str] = ManyToMany(
             description="URLs of relevant resources. These resources should not be part of AIoD ("
             "use relevant_resource otherwise). This field should only be used if there "
-            "is no more specific field.",
+            "is no more specific field. Each must be an http or https url with a public host "
+            "name and without a username or password.",
             _serializer=AttributeSerializer("name"),
             deserializer=FindByNameDeserializerList(RelevantLink, case_sensitive=True),
             example=[

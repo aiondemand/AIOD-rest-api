@@ -55,7 +55,8 @@ class EventBase(AIResourceBase):
         schema_extra={"example": "10:00-10:30: Opening. 10:30-11:00 ..."},
     )
     registration_link: str | None = Field(
-        description="The url of the registration form.",
+        description="The url of the registration form. It must be an http or https url with a "
+        "public host name and without a username or password.",
         max_length=LONG,
         default=None,
         schema_extra={"example": "https://example.com/registration-form"},

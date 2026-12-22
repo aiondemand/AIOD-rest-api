@@ -2,6 +2,12 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
+## 2026-12-22 14:06 (UTC+02:00)
+
+### Changed
+
+- **`same_as`, `relevant_link`, `funding_link` and `registration_link` are checked like `content_url`.** On `POST` and `PUT`, each must be an `http` or `https` url with a public host name and without a username or password. Other values, such as `www.example.com` (no scheme), a url with a space before or after it, `javascript:` urls, or `localhost` and private IP addresses, return `422 Unprocessable Entity`, and nothing is changed. An empty `same_as`, `funding_link` or `registration_link` (`""`) counts as no link and is accepted. The descriptions of these fields and of `content_url` in `/openapi.json` state the rule. **Before deploying to production:** 16 stored links there would fail this check (without a scheme, not a url, or with a space around them). A `PUT` that sends them back unchanged returns `422`, so correct them first.
+
 ## 2026-12-22 13:52 (UTC+02:00)
 
 ### Fixed

@@ -30,7 +30,8 @@ class DistributionBase(AIoDConceptBase):
     )
     content_url: str | None = Field(
         description="The http(s) url of the content. It is provided by the owner of the asset and "
-        "points to a location outside of AIoD, which AIoD does not control.",
+        "points to a location outside of AIoD, which AIoD does not control. It must be an http "
+        "or https url with a public host name and without a username or password.",
         max_length=LONG,
         schema_extra={"example": "https://www.example.com/dataset/file.csv"},
     )
