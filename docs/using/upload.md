@@ -66,6 +66,10 @@ Some fields are checked when you send a `POST` or `PUT` request:
     rejected with a `422` response.
   * Every `html` text (e.g., `description.html`) is cleaned: elements and attributes that
     can run code, such as `<script>` or `onerror`, are removed. Formatting is kept.
+    The `class` attribute is removed, except for the classes of the texts migrated from
+    AI4Europe: `ai4europe-summary`, `ai4europe-summary--combined`, `ai4europe-lead`,
+    `ai4europe-body` and `ai4europe-section-header` on `div`, `ai4europe-news--source` on `p`,
+    and `ai4europe-media--copyright` and `ai4europe-media--contrast` on `figcaption`.
   * Every array field (e.g., `keyword`, `alternate_name`, `contact`) may contain at most 100
     items, and `has_part`, `is_part_of`, `relevant_resource`, `relevant_to` and `distribution`
     at most 1000. Requests with more items are rejected with a `422` response. The limits are

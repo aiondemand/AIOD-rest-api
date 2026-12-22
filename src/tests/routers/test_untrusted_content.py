@@ -92,6 +92,42 @@ def test_sanitize_html(html: str, expected: str):
     assert sanitize_html(html) == expected
 
 
+@pytest.mark.parametrize(
+    "html",
+    [
+        '<div class="ai4europe-summary ai4europe-summary--combined">summary</div>',
+        '<div class="ai4europe-lead">lead</div>',
+        '<div class="ai4europe-body"><div class="ai4europe-section-header">header</div></div>',
+        '<p class="ai4europe-news--source">source</p>',
+        '<figure><img src="https://www.example.com/a.jpg" alt="a">'
+        '<figcaption class="ai4europe-media--copyright">© AI4Europe</figcaption></figure>',
+        '<figure><figcaption class="ai4europe-media--contrast">caption</figcaption></figure>',
+    ],
+)
+def test_sanitize_html_keeps_migrated_ai4europe_markup(html: str):
+    assert sanitize_html(html) == html
+
+
+@pytest.mark.parametrize(
+    "html,expected",
+    [
+        ('<div class="ai4europe-lead row">x</div>', '<div class="ai4europe-lead">x</div>'),
+        # On a tag with allowed classes, nh3 keeps an empty class attribute: it does no harm
+        ('<div class="col-md-8">x</div>', '<div class="">x</div>'),
+        # An allowed class on a tag it is not allowed on
+        ('<p class="ai4europe-lead">x</p>', '<p class="">x</p>'),
+        ('<span class="ai4europe-body">x</span>', "<span>x</span>"),
+        ('<figure class="ai4europe-body" onclick="alert(1)">x</figure>', "<figure>x</figure>"),
+        (
+            '<figcaption class="ai4europe-media--copyright" style="color: red">x</figcaption>',
+            '<figcaption class="ai4europe-media--copyright">x</figcaption>',
+        ),
+    ],
+)
+def test_sanitize_html_removes_other_classes(html: str, expected: str):
+    assert sanitize_html(html) == expected
+
+
 @pytest.mark.parametrize("field", ["distribution", "media"])
 @pytest.mark.parametrize("method", ["post", "put"])
 def test_unsafe_content_url_is_rejected(

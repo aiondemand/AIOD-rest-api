@@ -2,6 +2,12 @@
 
 Changes to the AIoD REST API, newest first. Sections with a time are pushes to the `aiodp-dev` branch; sections with only a date are production deployments.
 
+## 2026-12-22 13:52 (UTC+02:00)
+
+### Fixed
+
+- **The html cleaning keeps the markup of the texts migrated from AI4Europe.** These texts were approved with this markup, but the cleaning of 2026-12-01 removed it when they were saved. `<figure>` and `<figcaption>` are now kept, and so are these classes, only on these tags: `ai4europe-summary`, `ai4europe-summary--combined`, `ai4europe-lead`, `ai4europe-body` and `ai4europe-section-header` on `div`, `ai4europe-news--source` on `p`, and `ai4europe-media--copyright` and `ai4europe-media--contrast` on `figcaption`. Any other class is still removed, and so is any class on another tag. Texts that were already saved since 2026-12-01 do not get their markup back.
+
 ## 2026-12-18 12:46 (UTC+02:00)
 
 ### Changed

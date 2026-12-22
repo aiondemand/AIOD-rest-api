@@ -34,6 +34,8 @@ ALLOWED_HTML_TAGS = frozenset(
         "dl",
         "dt",
         "em",
+        "figcaption",
+        "figure",
         "h1",
         "h2",
         "h3",
@@ -71,6 +73,21 @@ ALLOWED_HTML_ATTRIBUTES = {
     "th": {"colspan", "rowspan"},
 }
 ALLOWED_HTML_URL_SCHEMES = frozenset({"http", "https", "mailto"})
+# The classes that the texts migrated from AI4Europe use, which were approved with that markup.
+# Only these classes are kept, and only on these tags; any other class is removed.
+# Do not add "class" to ALLOWED_HTML_ATTRIBUTES as well: nh3 (ammonia) cannot combine the two and
+# panics.
+ALLOWED_HTML_CLASSES = {
+    "div": {
+        "ai4europe-body",
+        "ai4europe-lead",
+        "ai4europe-section-header",
+        "ai4europe-summary",
+        "ai4europe-summary--combined",
+    },
+    "p": {"ai4europe-news--source"},
+    "figcaption": {"ai4europe-media--contrast", "ai4europe-media--copyright"},
+}
 
 
 def is_safe_content_url(url: str | None) -> bool:
@@ -126,6 +143,7 @@ def sanitize_html(html: str) -> str:
         html,
         tags=set(ALLOWED_HTML_TAGS),
         attributes={tag: set(attributes) for tag, attributes in ALLOWED_HTML_ATTRIBUTES.items()},
+        allowed_classes={tag: set(classes) for tag, classes in ALLOWED_HTML_CLASSES.items()},
         url_schemes=set(ALLOWED_HTML_URL_SCHEMES),
         link_rel="noopener noreferrer nofollow",
         strip_comments=True,
