@@ -104,7 +104,7 @@ When you request a submission, you get a response with the submission's identifi
 Again, it's useful to save this identifier for later.
 
 !!! info
-    An asset submitted for review may longer be edited.
+    An asset submitted for review can no longer be edited.
     If you do not want it published, you may [retract the asset](#retracting-a-submission)
     from review after which you are allowed to edit it again.
 
@@ -114,30 +114,28 @@ submission. If the reviewer accepts the submission, it will be published to AIoD
 further action by you. If the reviewer rejects the submission, you can find their feedback
 in their review.
 
-You can check that status of your pending submission in two ways.
-First, you can request the status for that review specifically using the
-`/submissions/IDENTIFIER` endpoint, where `IDENTIFIER` needs to replaced with the
-identifier of the _submission_ (not the asset!).
-For example, if the submission identifier we received was '1', we can query
-`submissions/1` and retrieve its status which would look something like:
+To check one submission from a script, use `GET /submissions/{identifier}`.
+Set `AIOD_API_URL` to the base URL of your catalogue instance and `AIOD_ACCESS_TOKEN`
+to the access token for the account that submitted the metadata. Use the
+`submission_identifier` returned by `POST /submissions` in the URL.
+
+```bash
+curl --fail-with-body --silent --show-error \
+  --header "Authorization: Bearer ${AIOD_ACCESS_TOKEN}" \
+  "${AIOD_API_URL%/}/submissions/1"
+```
+
+For submission `1`, a pending response includes these fields:
+
 ```json
 {
-  "comment": "Clarification the reviewer should be aware of.",
   "identifier": 1,
-  "request_date": "2025-03-20T09:09:54",
-  "reviews": [],
-  "assets": [
-    {
-      "name": "The name of this resource",
-      "aiod_entry": { "status": "published", ... },
-      "keyword": ["AI", "Research"],
-      ...
-    }
-  ]
+  "reviews": []
 }
 ```
-No reviews have yet been performed on the submission, as indicated by the empty list
-of reviews (`"reviews": []`).
+
+An empty `reviews` list means the submission is still pending. When a decision
+is recorded, `reviews` contains the decision and any reviewer comment.
 
 Alternatively, you can request an overview of all your submissions with a `GET` request
 to the `submissions` endpoint, which will result in a response such as:
