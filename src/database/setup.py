@@ -6,10 +6,15 @@ from operator import and_
 
 import sqlmodel
 from sqlalchemy import text, create_engine
-from sqlmodel import SQLModel, select
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
+from sqlmodel import SQLModel, select
 
 from config import DB_CONFIG
+from database.deletion.triggers import (
+    create_delete_triggers,
+    create_identifier_synchronization_triggers,
+)
 from database.model.concept.concept import AIoDConcept
 from database.model.named_relation import NamedRelation
 from database.session import db_url
@@ -23,6 +28,18 @@ def create_database(*, delete_first: bool):
         if delete_first:
             connection.execute(text(f"DROP DATABASE IF EXISTS {database}"))
         connection.execute(text(f"CREATE DATABASE IF NOT EXISTS {database}"))
+
+
+def initialize_schema(engine: Engine) -> None:
+    """Create missing catalogue tables and install their triggers."""
+    SQLModel.metadata.create_all(engine, checkfirst=True)
+    dialect = "sqlite" if engine.dialect.name == "sqlite" else "mysql"
+    triggers = create_delete_triggers(AIoDConcept)
+    triggers.extend(create_identifier_synchronization_triggers(dialect=dialect))
+
+    with engine.begin() as connection:
+        for trigger in triggers:
+            connection.execute(trigger)
 
 
 def database_exists() -> bool:
