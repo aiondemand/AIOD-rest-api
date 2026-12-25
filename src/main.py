@@ -13,21 +13,17 @@ from importlib.metadata import version as pkg_version, PackageNotFoundError
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
-from sqlmodel import select, SQLModel
+from sqlmodel import select
 from starlette.requests import Request
 
 from authentication import get_user_or_raise, KeycloakUser, assert_required_settings_configured
 from config import KEYCLOAK_CONFIG, DB_CONFIG, DEV_CONFIG
-from database.deletion.triggers import (
-    create_delete_triggers,
-    create_identifier_synchronization_triggers,
-)
 import database.authorization  # noqa  # Trigger registration of User, Permission -> likely obsolete when couple with aiod_entry is done
 from database.model.concept.concept import AIoDConcept
 from database.model.platform.platform import Platform
 from database.model.platform.platform_names import PlatformName
 from database.session import EngineSingleton, DbSession
-from database.setup import create_database, database_exists
+from database.setup import create_database, database_exists, initialize_schema
 from routers.resource_routers import versioned_routers
 
 from setup_logger import setup_logger
@@ -197,13 +193,8 @@ def build_app(*, url_prefix: str = "", version: str = "dev"):
 
 def build_database(drop_database: bool = False):
     create_database(delete_first=drop_database)
-    SQLModel.metadata.create_all(EngineSingleton().engine, checkfirst=True)
+    initialize_schema(EngineSingleton().engine)
     with DbSession() as session:
-        triggers = create_delete_triggers(AIoDConcept)
-        sync_triggers = create_identifier_synchronization_triggers()
-        for trigger in triggers + sync_triggers:
-            session.execute(trigger)
-
         if DEV_CONFIG.get("disable_reviews", False):
             disable_review_process(session)
         else:

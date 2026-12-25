@@ -13,14 +13,12 @@ from sqlmodel import create_engine, SQLModel, Session, select
 from starlette.testclient import TestClient
 
 from authentication import keycloak_openid
-from database.deletion.triggers import create_delete_triggers, \
-    create_identifier_synchronization_triggers
 from database.model.ai_resource.resource import AIParadigm
 from database.model.concept.aiod_entry import EntryStatus, AIoDEntryORM
-from database.model.concept.concept import AIoDConcept
 from database.model.platform.platform import Platform
 from database.model.platform.platform_names import PlatformName
 from database.session import EngineSingleton
+from database.setup import initialize_schema
 from main import build_app
 from database.model.ai_resource.industrial_sector import IndustrialSector
 from database.model.ai_resource.research_area import ResearchArea
@@ -112,12 +110,7 @@ def engine() -> Iterator[Engine]:
     temporary_file.close()
 
     engine = create_engine(f"sqlite:///{temp_path}?check_same_thread=False")
-    AIoDConcept.metadata.create_all(engine)
-    with Session(engine) as session:
-        for trigger in create_delete_triggers(AIoDConcept):
-            session.execute(trigger)
-        for trigger in create_identifier_synchronization_triggers(dialect='sqlite'):
-            session.execute(trigger)
+    initialize_schema(engine)
     EngineSingleton().patch(engine)
 
     yield engine
