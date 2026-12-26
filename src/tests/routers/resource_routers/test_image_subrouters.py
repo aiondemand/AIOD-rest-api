@@ -1,3 +1,4 @@
+import base64
 import io
 from http import HTTPStatus
 
@@ -158,32 +159,27 @@ def test_get_with_and_without_image(client: TestClient, resource_pair, get_image
     assert response["media"][1]["encoding_format"] == "image/png"
 
 
-def test_get_image(
-        client: TestClient,
-        resource_pair,
-    ):
+@pytest.mark.parametrize("image_size", [32, 1024 * 1024], ids=["small", "1-MiB"])
+def test_get_image(client: TestClient, resource_pair, image_size: int):
     name, resource = resource_pair
     identifier = register_asset(resource)
-
-    fake_image = io.BytesIO(b"\x89PNG\r\n\x1a\n...")
+    content = b"\x89PNG\r\n\x1a\n".ljust(image_size, b"x")
 
     with logged_in_user():
         response = client.post(
             f"/{name}s/{identifier}/image",
             params={"name": "logo"},
-            files={"file": ("logo.png", fake_image, "image/png")},
+            files={"file": ("logo.png", content, "image/png")},
             headers={"Authorization": "Fake token"},
         )
+    assert response.status_code == HTTPStatus.OK, response.text
 
-
-    response = client.get(
-        f"/{name}s/{identifier}/image"
-    )
+    response = client.get(f"/{name}s/{identifier}/image")
     assert response.status_code == HTTPStatus.OK
-    response = response.json()
-    assert response[0]["binary_blob"]
-    assert response[0]["name"] == "logo"
-    assert response[0]["encoding_format"] == "image/png"
+    image = response.json()[0]
+    assert base64.b64decode(image["binary_blob"]) == content
+    assert image["name"] == "logo"
+    assert image["encoding_format"] == "image/png"
 
 
 def test_get_image_non_existent(
