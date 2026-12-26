@@ -1,7 +1,7 @@
 import re
 
-REPO_ID_PATTERN = r"^zenodo\.org:[1-9][0-9]*$"
-FILE_ID_PATTERN = r"^[a-z0-9]{8}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{12}$"
+REPO_ID_PATTERN = r"\Azenodo\.org:[1-9][0-9]*\Z"
+FILE_ID_PATTERN = r"\A[a-z0-9]{8}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{12}\Z"
 PATTERN = re.compile("|".join([REPO_ID_PATTERN, FILE_ID_PATTERN]))
 
 
