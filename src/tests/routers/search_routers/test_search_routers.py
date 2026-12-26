@@ -44,7 +44,7 @@ def test_search_happy_path_get_all(client: TestClient, mocked_privileged_token: 
 
     response = client.post("/events", json=body, headers={"Authorization": "Fake token"})
     response.raise_for_status()
-    identifier = response.json()['identifier']
+    identifier = response.json()["identifier"]
     mock_elasticsearch(filename_mock="event_search.json", identifier=identifier)
 
     search_service = "/search/events"
@@ -63,6 +63,35 @@ def test_search_happy_path_get_all(client: TestClient, mocked_privileged_token: 
     assert resource["aiod_entry"]["status"] == "draft"
 
 
+def test_search_get_all_preserves_elasticsearch_order(
+    client: TestClient, mocked_privileged_token: Mock
+):
+    identifiers = []
+    for i in range(5):
+        body = {"name": f"Event {i}", "keyword": ["keyword1"]}
+        response = client.post("/events", json=body, headers={"Authorization": "Fake token"})
+        response.raise_for_status()
+        identifiers.append(response.json()["identifier"])
+
+    elasticsearch_order = sorted(identifiers, reverse=True)
+    mock_elasticsearch(filename_mock="event_search.json", identifiers=elasticsearch_order)
+
+    search_service = "/search/events"
+    indexed = client.get(
+        search_service, params={"search_query": "description", "get_all": False, "limit": 5}
+    )
+    assert indexed.status_code == 200, indexed.json()
+    indexed_ids = [resource["identifier"] for resource in indexed.json()["resources"]]
+    assert indexed_ids == elasticsearch_order
+
+    full = client.get(
+        search_service, params={"search_query": "description", "get_all": True, "limit": 5}
+    )
+    assert full.status_code == 200, full.json()
+    full_ids = [resource["identifier"] for resource in full.json()["resources"]]
+    assert full_ids == elasticsearch_order
+
+
 def test_search_get_all_not_found_in_db(client: TestClient):
     mock_elasticsearch(filename_mock="event_search.json")
 
@@ -73,7 +102,8 @@ def test_search_get_all_not_found_in_db(client: TestClient):
     assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
     assert (
         response.json()["detail"]
-        == "Some resources, with identifiers evnt_VzOUHjo8ExjULfbvIxsSZB7M, could not be found in the database."
+        == "Some resources, with identifiers evnt_VzOUHjo8ExjULfbvIxsSZB7M, "
+        "could not be found in the database."
     )
 
 
@@ -145,11 +175,23 @@ def test_search_bad_offset(client: TestClient, search_router):
     ]
 
 
-def mock_elasticsearch(filename_mock: str, identifier: str = ""):
+def mock_elasticsearch(
+    filename_mock: str, identifier: str = "", identifiers: Sequence[str] | None = None
+):
     with open(path_test_resources() / "elasticsearch" / filename_mock, "r") as f:
         mocked_results = json.load(f)
 
-    if identifier:
+    if identifiers:
+        template = mocked_results["hits"]["hits"][0]
+        hits = []
+        for index, current_identifier in enumerate(identifiers):
+            hit = json.loads(json.dumps(template))
+            hit["_id"] = f"{template['_index']}_{index}"
+            hit["_source"]["identifier"] = current_identifier
+            hits.append(hit)
+        mocked_results["hits"]["hits"] = hits
+        mocked_results["hits"]["total"]["value"] = len(hits)
+    elif identifier:
         mocked_results["hits"]["hits"][0]["_source"]["identifier"] = identifier
 
     mocked_elasticsearch = Elasticsearch("https://example.com:9200")
