@@ -392,6 +392,23 @@ def test_retrieving_single_submission_works(
         assert queue.json()[0]["identifier"] == asset, reason
 
 
+def test_retract_missing_submission_returns_not_found(client):
+    with logged_in_user(ALICE):
+        response = client.post(
+            "/submissions/retract/999999", headers={"Authorization": "Fake token"}
+        )
+    assert response.status_code == HTTPStatus.NOT_FOUND, response.json()
+    assert response.json()["detail"] == "Submission 999999 not found."
+
+
+def test_retract_rejects_non_integer_submission_identifier(client):
+    with logged_in_user(ALICE):
+        response = client.post(
+            "/submissions/retract/not-an-id", headers={"Authorization": "Fake token"}
+        )
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, response.json()
+
+
 def test_user_can_retract_assets(client, publication):
     register_asset(publication, owner=ALICE, status=EntryStatus.SUBMITTED)
     with logged_in_user(ALICE):
