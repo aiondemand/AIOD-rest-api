@@ -19,6 +19,8 @@ ERROR_MSG = (
     [
         ("zenodo.org:1", None),
         ("zenodo.org:1234567", None),
+        ("zenodo.org:123\n", ValueError(ERROR_MSG)),
+        ("abcde123-abcd-0000-ab00-abcdef000000\n", ValueError(ERROR_MSG)),
         ("zenodo.org:02334", ValueError(ERROR_MSG)),
         ("zenodo_org:100", ValueError(ERROR_MSG)),
         ("zenodo.org.100", ValueError(ERROR_MSG)),
