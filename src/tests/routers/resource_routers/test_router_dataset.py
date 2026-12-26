@@ -51,7 +51,23 @@ def test_happy_path(
         "address": {"country": "Spain", "street": "Street Name 10", "postal_code": "1234AB"},
         "geo": {"latitude": 37.42242, "longitude": -122.08585, "elevation_millimeters": 2000},
     }
-    # TODO: test delete
+
+
+def test_delete_dataset(client: TestClient, body_asset: dict, auto_publish: None):
+    with logged_in_user():
+        response = client.post(
+            "/datasets", json=body_asset, headers={"Authorization": "Fake token"}
+        )
+        assert response.status_code == status.HTTP_200_OK, response.json()
+        identifier = response.json()["identifier"]
+
+        response = client.delete(
+            f"/datasets/{identifier}", headers={"Authorization": "Fake token"}
+        )
+        assert response.status_code == status.HTTP_200_OK, response.json()
+
+    response = client.get(f"/datasets/{identifier}")
+    assert response.status_code == status.HTTP_404_NOT_FOUND, response.json()
 
 
 def test_post_invalid_huggingface_identifier(
