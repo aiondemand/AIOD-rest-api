@@ -98,7 +98,7 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
                 router_type.resource_class.identifier == identifier
             )
         ).one_or_none()
-        if not resource:
+        if not resource or resource.date_deleted is not None:
             raise HTTPException(
                 status_code=HTTPStatus.NOT_FOUND,
                 detail=f"{router_type.resource_name.capitalize()} {identifier} not found in the database.",  # noqa: E501
@@ -130,10 +130,9 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
         user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
     ):
         validate_image_type(file)
+        resource = _get_resource(session, identifier)
 
         try:
-            resource = _get_resource(session, identifier)
-
             _check_user_can_edit(user, resource)
 
             # Donot allow image upload with same name.
@@ -173,10 +172,9 @@ def add_custom_routes(router_type: ResourceRouter, router: APIRouter, path: str)
         user: KeycloakUser = Depends(get_user_or_raise),  # noqa: B008
     ):
         validate_image_type(file)
+        resource = _get_resource(session, identifier)
 
         try:
-            resource = _get_resource(session, identifier)
-
             _check_user_can_edit(user, resource)
 
             existing_media = next((m for m in resource.media if m.name == name), None)
