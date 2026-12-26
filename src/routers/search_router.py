@@ -243,7 +243,11 @@ class SearchRouter(Generic[RESOURCE], abc.ABC):
                         f"{', '.join(map(str, identifiers_missing))}, could not be found in "
                         "the database.",
                     )
-                return [orm_to_read(resource) for resource in resources]
+                # `IN (...)` does not preserve Elasticsearch ranking or identifier sort order.
+                resources_by_identifier = {resource.identifier: resource for resource in resources}
+                return [
+                    orm_to_read(resources_by_identifier[identifier]) for identifier in identifiers
+                ]
         except Exception as e:
             raise as_http_exception(e)  # noqa: B904
 
