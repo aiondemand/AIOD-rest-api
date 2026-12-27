@@ -135,6 +135,31 @@ def test_my_resources_paginates(client: TestClient, publication_factory: Publica
         assert len(response.json()["publication"]) == 1, "Offset and limit should be able to be used together."
 
 
+def test_my_resources_pagination_ignores_deleted_assets(
+    client: TestClient, publication_factory: Callable[[], Publication]
+) -> None:
+    headers = {"Authorization": "fake token"}
+    identifiers = [
+        register_asset(publication_factory(), owner=ALICE, status=EntryStatus.PUBLISHED)
+        for _ in range(4)
+    ]
+    deleted, active = identifiers[:2], identifiers[2:]
+
+    def get_identifiers(query: str) -> list[str]:
+        url = f"/user/resources?sort=date_created&direction=asc&{query}"
+        response = client.get(url, headers=headers)
+        assert response.status_code == HTTPStatus.OK, response.json()
+        return [asset["identifier"] for asset in response.json()["publication"]]
+
+    with logged_in_user(ALICE):
+        for identifier in deleted:
+            response = client.delete(f"/publications/{identifier}", headers=headers)
+            assert response.status_code == HTTPStatus.OK, response.json()
+
+        assert get_identifiers("limit=2") == active, "Deleted assets should not use up the limit"
+        assert get_identifiers("limit=1&offset=1") == active[1:], "Offset should skip active assets"
+
+
 @pytest.mark.versions(Version.V2)
 def test_my_resources_no_limit_default_in_v2(client: TestClient, publication_factory: Publication) -> None:
     for _ in range(11):  # The default pagination limit is 10
