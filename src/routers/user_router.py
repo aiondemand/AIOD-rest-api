@@ -4,7 +4,7 @@ from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import create_model, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlmodel import Session
 
 from dependencies.pagination import PaginationParams
@@ -150,6 +150,17 @@ def _get_resources_for_user(
     sort_by: Sort = Sort.DATE_MODIFIED,
     sort_direction: SortDirection = SortDirection.DESC,
 ) -> dict[str, list[AIoDConcept]]:
+    asset_types = list(non_abstract_subclasses(AIoDConcept))
+    # Deleted assets keep their entry, so exclude them here to not count them for the pagination.
+    has_active_asset = or_(
+        *(
+            select(asset_type.identifier)
+            .where(asset_type.aiod_entry_identifier == AIoDEntryORM.identifier)
+            .where(asset_type.date_deleted.is_(None))
+            .exists()
+            for asset_type in asset_types
+        )
+    )
     # "Ownership" is currently equivalent to having ADMIN permissions
     sort_attribute = getattr(AIoDEntryORM, sort_by.lower())
     sort = sort_attribute.asc() if sort_direction == SortDirection.ASC else sort_attribute.desc()
@@ -159,6 +170,7 @@ def _get_resources_for_user(
         .where(
             Permission.user_identifier == user._subject_identifier,
             Permission.type_ == PermissionType.ADMIN,
+            has_active_asset,
         )
         .order_by(sort, AIoDEntryORM.identifier.asc())  # type: ignore[attr-defined]
         .offset(offset)
@@ -174,7 +186,6 @@ def _get_resources_for_user(
     # We have AIoD entries, but want their respective asset information (e.g. publication).
     # We lack the information about what the type of the asset is, so unfortunately we
     # have to check all tables:
-    asset_types = list(non_abstract_subclasses(AIoDConcept))
     found_assets: dict[str, list[AIoDConcept]] = {type_.__tablename__: [] for type_ in asset_types}
 
     for asset_type in asset_types:
