@@ -163,7 +163,7 @@ def _get_resources_for_user(
         .order_by(sort, AIoDEntryORM.identifier.asc())  # type: ignore[attr-defined]
         .offset(offset)
     )
-    if limit:
+    if limit is not None:
         stmt = stmt.limit(limit)
     entries = session.scalars(stmt).all()
 
