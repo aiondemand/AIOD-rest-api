@@ -19,6 +19,7 @@ class Pagination(BaseModel):
         Query(
             description="Specified the maximum number of resources that should be returned.",
             default=10,
+            ge=1,
             le=1000,
         )
     )
