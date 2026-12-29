@@ -1,5 +1,4 @@
 import copy
-import time
 from datetime import datetime
 from functools import partial
 from http import HTTPStatus
@@ -51,9 +50,10 @@ def test_happy_path(
     description_html = f"<p>{'a' * (field_length.MAX_TEXT - 7)}</p>"
     body["description"] = {"plain": description_plain, "html": description_html}
 
-    datetime_create_request = datetime.now(pytz.utc)
+    datetime_create_start = datetime.now(pytz.utc)
     with logged_in_user():
         response = client.post("/datasets", json=body, headers={"Authorization": "Fake token"})
+    datetime_create_end = datetime.now(pytz.utc)
     assert response.status_code == 200, response.json()
     identifier = response.json()["identifier"]
 
@@ -69,8 +69,9 @@ def test_happy_path(
     assert response_json["aiod_entry"]["status"] == EntryStatus.PUBLISHED
     date_created = dateutil.parser.parse(response_json["aiod_entry"]["date_created"] + "Z")
     date_modified = dateutil.parser.parse(response_json["aiod_entry"]["date_modified"] + "Z")
-    assert 0 <= (date_created - datetime_create_request).total_seconds() < 0.2
-    assert 0 <= (date_modified - datetime_create_request).total_seconds() < 0.2
+    # Bound the timestamps by the request window instead of a fixed latency threshold.
+    assert datetime_create_start <= date_created <= datetime_create_end
+    assert datetime_create_start <= date_modified <= datetime_create_end
 
     assert response_json["name"] == "The name"
     assert response_json["description"]["plain"] == description_plain
@@ -124,12 +125,12 @@ def test_happy_path(
         }
     ]
 
-    time.sleep(0.15)
-    datetime_update_request = datetime.now(pytz.utc)
+    datetime_update_start = datetime.now(pytz.utc)
     with logged_in_user():
         response = client.put(
             f"/datasets/{identifier}", json=body, headers={"Authorization": "Fake token"}
         )
+    datetime_update_end = datetime.now(pytz.utc)
     assert response.status_code == 200, response.json()
 
     response = client.get(f"/datasets/{identifier}")
@@ -140,8 +141,9 @@ def test_happy_path(
 
     date_created = dateutil.parser.parse(response_json["aiod_entry"]["date_created"] + "Z")
     date_modified = dateutil.parser.parse(response_json["aiod_entry"]["date_modified"] + "Z")
-    assert 0 <= (date_created - datetime_create_request).total_seconds() < 0.2
-    assert 0 <= (date_modified - datetime_update_request).total_seconds() < 0.4
+    assert datetime_create_start <= date_created <= datetime_create_end
+    assert datetime_update_start <= date_modified <= datetime_update_end
+    assert date_modified >= date_created
 
     assert response_json["name"] == "new name"
 

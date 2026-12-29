@@ -29,6 +29,7 @@ Changes to the AIoD REST API, grouped by production deployment date.
 
 ### Internal
 
+- Dataset timestamp tests now compare `date_created` and `date_modified` with the request window, instead of a fixed 0.2s/0.4s latency threshold. ([#309](https://github.com/aiondemand/AIOD-rest-api/issues/309))
 - Added a k6 load-test suite under `loadtest/`, with a Kubernetes job and an HTML report.
 - Versioned tests now run in a fixed order, so the number of warnings is the same on every run. ([#749](https://github.com/aiondemand/AIOD-rest-api/issues/749))
 
