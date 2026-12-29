@@ -4,6 +4,7 @@ from .search_router_educational_resources import SearchRouterEducationalResource
 from .search_router_events import SearchRouterEvents
 from .search_router_experiments import SearchRouterExperiments
 from .search_router_ml_models import SearchRouterMLModels
+from .search_router_funding_opportunities import SearchRouterFundingOpportunities
 from .search_router_news import SearchRouterNews
 from .search_router_organisations import SearchRouterOrganisations
 from .search_router_projects import SearchRouterProjects
@@ -17,6 +18,7 @@ router_list: list[SearchRouter] = [
     SearchRouterEducationalResources(),
     SearchRouterEvents(),
     SearchRouterExperiments(),
+    SearchRouterFundingOpportunities(),
     SearchRouterMLModels(),
     SearchRouterNews(),
     SearchRouterOrganisations(),

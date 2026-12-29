@@ -11,6 +11,7 @@ from database.model.event.event import event_versions
 from database.model.knowledge_asset.publication import publication_versions
 from database.model.models_and_experiments.experiment import experiment_versions
 from database.model.models_and_experiments.ml_model import ml_model_versions
+from database.model.news.funding_opportunity import funding_opportunity_versions
 from database.model.news.news import news_versions
 from database.model.project.project import project_versions
 from database.model.resource_bundle.resource_bundle import resource_bundle_versions
