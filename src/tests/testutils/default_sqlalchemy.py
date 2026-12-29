@@ -14,7 +14,7 @@ from starlette.testclient import TestClient
 
 from authentication import keycloak_openid
 from database.deletion.triggers import create_delete_triggers, \
-    create_identifier_synchronization_triggers
+    create_identifier_synchronization_triggers, drop_managed_triggers
 from database.model.ai_resource.resource import AIParadigm
 from database.model.concept.aiod_entry import EntryStatus, AIoDEntryORM
 from database.model.concept.concept import AIoDConcept
@@ -114,6 +114,7 @@ def engine() -> Iterator[Engine]:
     engine = create_engine(f"sqlite:///{temp_path}?check_same_thread=False")
     AIoDConcept.metadata.create_all(engine)
     with Session(engine) as session:
+        drop_managed_triggers(session)
         for trigger in create_delete_triggers(AIoDConcept):
             session.execute(trigger)
         for trigger in create_identifier_synchronization_triggers(dialect='sqlite'):
