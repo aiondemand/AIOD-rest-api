@@ -76,3 +76,11 @@ KEYCLOAK_CONFIG = CONFIG.get("keycloak", {})
 DEV_CONFIG = CONFIG.get("dev", {})
 REQUEST_TIMEOUT = CONFIG.get("dev", {}).get("request_timeout", None)
 RATE_LIMIT_CONFIG = CONFIG.get("rate_limits", {})
+
+
+def assert_soft_delete_configuration() -> None:
+    """Refuse hard deletes unless the API is running in reload/dev mode."""
+    if DEV_CONFIG.get("disable_soft_delete", False) and not DEV_CONFIG.get("reload", False):
+        raise ValueError(
+            "dev.disable_soft_delete is a development-only option and requires dev.reload = true."
+        )
