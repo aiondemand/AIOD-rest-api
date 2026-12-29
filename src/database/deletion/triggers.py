@@ -7,10 +7,33 @@ tables are referenced by multiple tables. See src/README.md for additional infor
 
 from typing import Type
 
-from sqlalchemy import DDL
-from sqlmodel import SQLModel
+from sqlalchemy import DDL, text
+from sqlmodel import Session, SQLModel
 
 from database.model.helper_functions import get_relationships, non_abstract_subclasses
+
+MANAGED_TRIGGER_PREFIXES = ("sync_", "delete_")
+
+
+def _trigger_names(session: Session) -> list[str]:
+    dialect = session.get_bind().dialect.name
+    if dialect == "sqlite":
+        rows = session.execute(text("SELECT name FROM sqlite_master WHERE type = 'trigger'"))
+    else:
+        rows = session.execute(
+            text(
+                "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS "
+                "WHERE TRIGGER_SCHEMA = DATABASE()"
+            )
+        )
+    return [row[0] for row in rows]
+
+
+def drop_managed_triggers(session: Session) -> None:
+    """Drop deletion and identifier-sync triggers so they can be recreated from current models."""
+    for name in _trigger_names(session):
+        if name.startswith(MANAGED_TRIGGER_PREFIXES) and name.replace("_", "").isalnum():
+            session.execute(DDL(f"DROP TRIGGER IF EXISTS {name}"))
 
 
 def create_identifier_synchronization_triggers(dialect: str = "mysql"):

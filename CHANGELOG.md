@@ -22,6 +22,7 @@ Changes to the AIoD REST API, grouped by production deployment date.
 
 ### Fixed
 
+- Deletion and identifier-sync triggers are dropped and recreated on API startup, so changes to those trigger definitions are applied to an existing database. ([#394](https://github.com/aiondemand/AIOD-rest-api/issues/394))
 - Uploading an image larger than 65,535 bytes returned `500` on MySQL. The `binary_blob` columns are now `MEDIUMBLOB`, so images up to the endpoints' 1 MiB limit are stored. The migration changes 21 tables, and MySQL copies each table to do it. ([#755](https://github.com/aiondemand/AIOD-rest-api/issues/755))
 - Accepted submissions now appear in search. The sync now also picks up assets by `date_made_public`, so assets published after review are no longer skipped. ([#763](https://github.com/aiondemand/AIOD-rest-api/issues/763))
 - Fixed a connection-pool deadlock under concurrent requests. Checking for soft-deleted related assets during serialization now reuses the request's database session instead of opening a second one per item.

@@ -21,6 +21,7 @@ from config import KEYCLOAK_CONFIG, DB_CONFIG, DEV_CONFIG
 from database.deletion.triggers import (
     create_delete_triggers,
     create_identifier_synchronization_triggers,
+    drop_managed_triggers,
 )
 import database.authorization  # noqa  # Trigger registration of User, Permission -> likely obsolete when couple with aiod_entry is done
 from database.model.concept.concept import AIoDConcept
@@ -199,6 +200,7 @@ def build_database(drop_database: bool = False):
     create_database(delete_first=drop_database)
     SQLModel.metadata.create_all(EngineSingleton().engine, checkfirst=True)
     with DbSession() as session:
+        drop_managed_triggers(session)
         triggers = create_delete_triggers(AIoDConcept)
         sync_triggers = create_identifier_synchronization_triggers()
         for trigger in triggers + sync_triggers:
