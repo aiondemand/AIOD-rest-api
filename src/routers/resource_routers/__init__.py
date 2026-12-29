@@ -7,6 +7,10 @@ from .educational_resource_router import EducationalResourceRouter, educational_
 from .event_router import EventRouter, event_routers  # noqa: F401
 from .experiment_router import ExperimentRouter, experiment_routers  # noqa: F401
 from .ml_model_router import MLModelRouter, ml_model_routers  # noqa: F401
+from .funding_opportunity_router import (  # noqa: F401
+    FundingOpportunityRouter,
+    funding_opportunity_routers,
+)
 from .news_router import NewsRouter, news_routers  # noqa: F401
 from .organisation_router import OrganisationRouter, organisation_routers  # noqa: F401
 from .person_router import PersonRouter, person_routers  # noqa: F401

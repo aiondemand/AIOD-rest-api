@@ -6,6 +6,7 @@ Changes to the AIoD REST API, grouped by production deployment date.
 
 ### Added
 
+- New `FundingOpportunity` resource, inheriting the news fields and adding funder, type, opening/closing dates, contribution range, announcement page, and submission platform. ([#295](https://github.com/aiondemand/AIOD-rest-api/issues/295))
 - Assets now have a `date_made_public` field in `aiod_entry`: the date and time (UTC) the asset first became `PUBLISHED`. It is set when a reviewer accepts a submission or a connector publishes the asset, and never changes after that. A migration fills it in for assets that are already published, using the date their review was accepted, or `date_created` if they were never reviewed.
 - New `date_made_public_after` filter (`yyyy-mm-dd`, inclusive) on the resource list endpoints.
 - New `GET /user/{user}/resources` endpoint: platform administrators can list the assets another user administers, by username or Keycloak subject identifier. Other callers get `403 Forbidden`; an unknown user gives `404 Not Found`.

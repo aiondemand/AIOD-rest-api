@@ -19,6 +19,7 @@ from tests.testutils.users import register_asset
         "educational_resources",
         "events",
         "experiments",
+        "funding_opportunities",
         "ml_models",
         "news",
         "organisations",

@@ -27,6 +27,7 @@ from database.model.ai_resource.research_area import ResearchArea
 from database.model.ai_resource.scientific_domain import ScientificDomain
 from database.model.ai_asset.license import License
 from database.model.knowledge_asset.PublicationType import PublicationType
+from database.model.news.funding_opportunity_type import FundingOpportunityType
 from database.model.news.news_category import NewsCategory
 from database.model.agent.organisation import OrganisationType
 from database.model.event.event import EventMode, EventStatus
@@ -58,6 +59,9 @@ DEFAULT_SCIENTIFIC_DOMAINS = [
 DEFAULT_PUBLICATION_TYPE = [
     Term("article", "for use in tests", children=[]),
     Term("journal", "publication in a journal", children=[])
+]
+DEFAULT_FUNDING_OPPORTUNITY_TYPE = [
+    Term("grant", "for use in tests", children=[]),
 ]
 DEFAULT_NEWS_CATEGORY = [
     Term("Education", "for use in tests", children=[]),
@@ -160,6 +164,7 @@ def clear_db(request, engine: Engine):
             (License, DEFAULT_LICENSE),
             (PublicationType, DEFAULT_PUBLICATION_TYPE),
             (NewsCategory, DEFAULT_NEWS_CATEGORY),
+            (FundingOpportunityType, DEFAULT_FUNDING_OPPORTUNITY_TYPE),
             (OrganisationType, DEFAULT_ORGANISATION_TYPE),
             (EventMode, DEFAULT_EVENT_MODE),
             (EventStatus, DEFAULT_EVENT_STATUS),
