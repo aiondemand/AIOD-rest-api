@@ -25,6 +25,7 @@ reload = false
 request_timeout = 10
 log_level = "INFO"
 disable_reviews = false
+disable_soft_delete = false
 url_prefix = ""
 taxonomy = ""
 

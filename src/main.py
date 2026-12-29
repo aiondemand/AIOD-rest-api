@@ -17,7 +17,7 @@ from sqlmodel import select, SQLModel
 from starlette.requests import Request
 
 from authentication import get_user_or_raise, KeycloakUser, assert_required_settings_configured
-from config import KEYCLOAK_CONFIG, DB_CONFIG, DEV_CONFIG
+from config import KEYCLOAK_CONFIG, DB_CONFIG, DEV_CONFIG, assert_soft_delete_configuration
 from database.deletion.triggers import (
     create_delete_triggers,
     create_identifier_synchronization_triggers,
@@ -114,6 +114,7 @@ def create_app() -> FastAPI:
     """Create the FastAPI application, complete with routes."""
     setup_logger()
     assert_required_settings_configured()
+    assert_soft_delete_configuration()
     build_database_setting = DB_CONFIG.get("build_database", "never")
     if build_database_setting == "never":
         if not database_exists():

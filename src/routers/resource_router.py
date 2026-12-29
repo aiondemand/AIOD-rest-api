@@ -9,6 +9,7 @@ from sqlalchemy.sql.operators import is_
 from sqlmodel import SQLModel, Session, select
 
 from authentication import KeycloakUser, get_user_or_none, get_user_or_raise
+from config import DEV_CONFIG
 from converters.schema_converters.schema_converter import SchemaConverter
 from database.authorization import (
     user_can_administer,
@@ -645,10 +646,11 @@ class ResourceRouter(abc.ABC):
                         msg += ". Please retract the submission before deleting the asset."
                         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=msg)
 
-                    if (
+                    hard_delete = DEV_CONFIG.get("disable_soft_delete", False) or (
                         hasattr(self.resource_class, "__deletion_config__")
                         and not self.resource_class.__deletion_config__["soft_delete"]
-                    ):
+                    )
+                    if hard_delete:
                         session.delete(resource)
                     else:
                         resource.date_deleted = datetime.datetime.now(datetime.UTC)
