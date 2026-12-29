@@ -14,6 +14,8 @@ from converters.schema.dcat import (
     XSDDateTime,
 )
 from converters.schema_converters.schema_converter import SchemaConverter
+from database.model.agent.contact import Contact
+from database.model.ai_asset.distribution import Distribution
 from database.model.dataset.dataset import Dataset
 
 
@@ -49,29 +51,19 @@ class DatasetConverterDcatAP(SchemaConverter[Dataset, DcatApWrapper]):
             version=aiod.version,
         )
         graph: list[DcatAPObject] = [dataset]
-        for person in aiod.contact:
-            contact = VCardIndividual(
-                id_=_replace_special_chars("individual_{}".format(person.name)), fn=person.name
-            )
+        for contact in filter(None, map(_vcard, aiod.contact)):
             graph.append(contact)
             dataset.contact_point = [DcatAPIdentifier(id_=contact.id_)]
-        for person in aiod.creator:
-            creator = VCardIndividual(
-                id_=_replace_special_chars("individual_{}".format(person.name)), fn=person.name
-            )
+        for creator in filter(None, map(_vcard, aiod.creator)):
             if creator.id_ not in {obj.id_ for obj in graph}:
                 graph.append(creator)
             dataset.creator = [DcatAPIdentifier(id_=creator.id_)]
 
         for aiod_distribution in aiod.distribution:
-            checksum: SpdxChecksum | None = None
-
-            if aiod_distribution.checksum is not None:
-                checksum = SpdxChecksum(
-                    id_=aiod_distribution.checksum,
-                    algorithm=aiod_distribution.checksum_algorithm,
-                    checksumValue=aiod_distribution.checksum,
-                )
+            # DCAT-AP requires an access url, so a file without one cannot be a distribution.
+            if aiod_distribution.content_url is None:
+                continue
+            if (checksum := _checksum(aiod_distribution)) is not None:
                 graph.append(checksum)
             distribution = DcatAPDistribution(
                 id_=aiod_distribution.content_url,
@@ -86,6 +78,28 @@ class DatasetConverterDcatAP(SchemaConverter[Dataset, DcatApWrapper]):
             dataset.distribution.append(DcatAPIdentifier(id_=aiod_distribution.content_url))
             graph.append(distribution)
         return DcatApWrapper(graph_=graph)
+
+
+def _vcard(contact: Contact) -> VCardIndividual | None:
+    """A vcard requires a name, so there is none for a contact without any name."""
+    name = contact.name or contact.contact_name
+    # contact_name does not read the `name` of the linked person or organisation.
+    if not name and (linked := contact.organisation or contact.person):
+        name = linked.name
+    if not name:
+        return None
+    return VCardIndividual(id_=_replace_special_chars("individual_{}".format(name)), fn=name)
+
+
+def _checksum(distribution: Distribution) -> SpdxChecksum | None:
+    """A checksum cannot be verified without knowing its algorithm, so both are required."""
+    if distribution.checksum is None or distribution.checksum_algorithm is None:
+        return None
+    return SpdxChecksum(
+        id_=distribution.checksum,
+        algorithm=distribution.checksum_algorithm,
+        checksumValue=distribution.checksum,
+    )
 
 
 def _replace_special_chars(name: str) -> str:

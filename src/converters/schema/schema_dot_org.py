@@ -24,7 +24,8 @@ class SchemaDotOrgDataDownload(BaseModel):
 
     type_: str = Field(default="DataDownload", alias="@type", constant=True)
     name: str | None = Field(description="The name of the item.")
-    contentUrl: str = Field(
+    contentUrl: str | None = Field(
+        default=None,
         description="Actual bytes of the media object, for example the image file or video file.",
     )
     contentSize: str | None = Field(
