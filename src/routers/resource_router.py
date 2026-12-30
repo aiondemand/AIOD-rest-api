@@ -4,7 +4,8 @@ import logging
 from functools import partial
 from typing import Annotated, Any, Literal, Sequence, Type, TypeVar, Union, Callable, cast
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Path
-from sqlalchemy import and_, func
+from sqlalchemy import and_, func, inspect
+from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.operators import is_
 from sqlmodel import SQLModel, Session, select
 
@@ -788,6 +789,8 @@ class ResourceRouter(abc.ABC):
             .order_by(sort, AIoDEntryORM.identifier.asc())  # type: ignore[attr-defined]
             .offset(pagination.offset)
             .limit(pagination.limit)
+            # Otherwise every result would load its related objects with queries of its own.
+            .options(*_load_in_batches(self.resource_class, depth=2))
         )
         resources: Sequence = session.scalars(query).all()
         return resources
@@ -923,6 +926,24 @@ class ResourceRouter(abc.ABC):
             # error_msg = "Unexpected exception."
             # status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         raise HTTPException(status_code=status_code, detail=error_msg) from e
+
+
+def _load_in_batches(model: type, depth: int, parents: tuple[type, ...] = ()) -> list:
+    """
+    Loader options that fetch the relationships of `model`, up to `depth` levels deep, with one
+    query per relationship for all results together. Relationships that lead back to a model
+    higher up, or that configure their own loading, are left as they are.
+    """
+    options = []
+    for relationship in inspect(model).relationships:
+        target = relationship.mapper.class_
+        if target in parents or relationship.lazy != "select":
+            continue
+        option = selectinload(getattr(model, relationship.key))
+        if depth > 1:
+            option = option.options(*_load_in_batches(target, depth - 1, (*parents, model)))
+        options.append(option)
+    return options
 
 
 def _raise_error_on_invalid_schema(possible_schemas, schema):
