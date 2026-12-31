@@ -8,7 +8,7 @@ The REST API is available at [https://api.aiod.eu](https://api.aiod.eu) and docu
 is available on complementary [Swagger](https://api.aiod.eu/docs) and [ReDoc](https://api.aiod.eu/redoc) pages.
 
 To use the REST API, simply make HTTP requests to the different endpoints.
-Generally, these are `GET` requests when retrieving data, `PUT` requests when modifying data, `POST` requests when adding data, and `DEL` requests when deleting data. The video and text below show examples on how to use the REST API.
+Generally, these are `GET` requests when retrieving data, `PUT` requests when modifying data, `POST` requests when adding data, and `DELETE` requests when deleting data. The video and text below show examples on how to use the REST API.
 
 ## Introduction Video
 
@@ -137,6 +137,6 @@ For example, listing the first 10 datasets:
 
 ```bash
 curl -X 'GET' \
-  'http://api.aiod.eu/datasets/v1?schema=aiod&offset=0&limit=10' \
+  'https://api.aiod.eu/datasets/v1?schema=aiod&offset=0&limit=10' \
   -H 'accept: application/json'
 ```
