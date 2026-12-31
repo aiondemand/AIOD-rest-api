@@ -55,6 +55,7 @@ def many_to_many_link_factory(
                     str_type if to_identifier_type == str else int_type,  # noqa: E721
                     ForeignKey(
                         f"{table_to}.{table_to_identifier}",
+                        ondelete="CASCADE",
                         onupdate="CASCADE",
                     ),
                     primary_key=True,

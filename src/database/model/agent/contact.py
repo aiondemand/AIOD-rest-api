@@ -53,13 +53,15 @@ class Contact(ContactBase, AIoDConcept, table=True):  # type: ignore [call-arg]
         )
     )
     organisation_identifier: str | None = Field(
-        sa_column=Column(IDENTIFIER_TYPE, ForeignKey("organisation.identifier"))
+        sa_column=Column(
+            IDENTIFIER_TYPE, ForeignKey("organisation.identifier", ondelete="SET NULL")
+        )
     )
     organisation: Optional["Organisation"] = Relationship(
         back_populates="contact_details", sa_relationship_kwargs={"uselist": False}
     )
     person_identifier: str | None = Field(
-        sa_column=Column(IDENTIFIER_TYPE, ForeignKey("person.identifier"))
+        sa_column=Column(IDENTIFIER_TYPE, ForeignKey("person.identifier", ondelete="SET NULL"))
     )
     person: Optional["Person"] = Relationship(
         back_populates="contact_details", sa_relationship_kwargs={"uselist": False}

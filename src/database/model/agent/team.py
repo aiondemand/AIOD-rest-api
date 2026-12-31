@@ -36,6 +36,7 @@ class Team(TeamBase, AIResource, table=True):  # type: ignore [call-arg]
         max_length=IDENTIFIER_LENGTH,
         sa_type=IDENTIFIER_TYPE,
         foreign_key=Organisation.__tablename__ + ".identifier",
+        ondelete="SET NULL",
     )
     organisation: Optional[Organisation] = Relationship()
     member: list[Person] = Relationship(
