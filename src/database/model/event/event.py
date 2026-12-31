@@ -91,6 +91,7 @@ class Event(EventBase, AIResource, table=True):  # type: ignore [call-arg]
         max_length=IDENTIFIER_LENGTH,
         sa_type=IDENTIFIER_TYPE,
         foreign_key=AgentTable.__tablename__ + ".identifier",
+        ondelete="SET NULL",
     )
     organiser: Optional[AgentTable] = Relationship()
     status_identifier: int | None = Field(foreign_key=EventStatus.__tablename__ + ".identifier")

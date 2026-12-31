@@ -87,6 +87,7 @@ class Project(ProjectBase, AIResource, table=True):  # type: ignore [call-arg]
         max_length=IDENTIFIER_LENGTH,
         sa_type=IDENTIFIER_TYPE,
         foreign_key=Organisation.__tablename__ + ".identifier",
+        ondelete="SET NULL",
     )
     coordinator: Optional[Organisation] = Relationship()
     produced: list[AIAssetTable] = Relationship(
